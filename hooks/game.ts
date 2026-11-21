@@ -9,13 +9,19 @@ import { type Show, initial, syncFans } from './show'
 
 type $ = CoreEngineInterface
 
+/** The plugin's name, as its manifest says (a build under another name changes it here). */
+export const PLUGIN = ({ plugin: 'fring-frong' } as const).plugin
+
 // The mod's own $.state values, under the plugin's own name (its manifest's `name`; a build under another name changes
 // it here, and only here). Only this file reads and writes them.
 /** The band is drawn (Fring Frong's match: the band comes and goes with it). */
 const isShown = atom({ plugin: 'fring-frong', key: 'isShown' } as const, false)
 // The match's score (a point to whoever touched the ball last when a turn answers), kept across reloads of the mod
 // but not past its session: it carries the session's id, and a score of another session (a /clear, a resume) is 0:0.
+// It is kept by frog (left, right), so one stored before the right frog became the user keeps each frog's number.
 const scoreAtom = atom({ plugin: 'fring-frong', key: 'score' } as const, { left: 0, right: 0 })
+/** Play mode (/frong): the band is a game the person plays. Off by default. */
+const playAtom = atom({ plugin: 'fring-frong', key: 'play' } as const, false)
 // Bumped to redraw the desktop band with a new reel.
 const reels = atom({ plugin: 'fring-frong', key: 'reels' } as const, 0)
 
@@ -28,6 +34,12 @@ export async function writeShown($: $, v: boolean): Promise<void> {
 /** The stored score, read so a render redraws when it moves. */
 export function readScore($: $): Promise<Score> {
   return read($, scoreAtom)
+}
+export function readPlay($: $): Promise<boolean> {
+  return read($, playAtom)
+}
+export async function writePlay($: $, v: boolean): Promise<void> {
+  await update($, playAtom, () => v)
 }
 export function readReels($: $): Promise<number> {
   return read($, reels)
@@ -45,6 +57,8 @@ export const game = {
   // running; monitors and other background shells are not agents.
   turns: 0,
   agentsRunning: 0,
+  // Play mode's score this session (Claude's frog, the user's), in memory only: the game posts it after each point.
+  play: { claude: 0, you: 0 },
 }
 
 export const working = (): boolean => game.turns > 0 || game.agentsRunning > 0

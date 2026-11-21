@@ -8,6 +8,7 @@ import type { CoreEngineInterface, RenderElement } from 'claude-code'
 import { bumpReels, game, readReels, readScore, readShown, refreshAgents, sessionScore, working, writeShown } from './game'
 import { encodeTriplets } from './pong'
 import { COLUMNS, FROG_COLUMNS, ROWS, type Reel, course, frame, layFans, reel, setWorking, step, visible, withScore } from './show'
+import { playClient, playing } from './playmode'
 import { HEIGHT_PX, WIDTH_PX, svgFlipbook } from './svg'
 
 type $ = CoreEngineInterface
@@ -60,6 +61,14 @@ export async function matchStart($: $): Promise<void> {
 export async function matchRender($: $, e: any, next: (e: any) => any): Promise<RenderElement> {
   await readScore($) // redraws when the score moves
   await sessionScore($, false).catch(() => game.score) // a render never writes: the next turn's point stores it
+  if (await playing($, e)) {
+    // play mode: the band is always there, and its frogs and table are the game the person plays
+    bandId = null
+    desk = null
+    if (e.props.hasSurvey) return next(e)
+    const { Box } = $.ui.resolve(e)
+    return <Box flexDirection="row" alignItems="center">{playClient($, e)}</Box>
+  }
   const now = await $.clock.now()
   // The atom makes the band redraw when it comes and goes; the clock decides, so a late tick shows nothing stale.
   const shown = (await readShown($)) && visible(game.st, now)

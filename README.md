@@ -3,8 +3,8 @@
 **Terminal and desktop app.** The terminal draws the band with `Raster` cells; the Claude desktop app draws the same
 show as one `Svg` of detailed 16-bit-style pixel-art frogs. The IDE extensions and mobile show nothing.
 
-A Claude Code mod: while Claude works, two pixel-art frogs play ping pong on a small band above the prompt. The left
-frog is you, the right one is Claude. The ball arcs across the table and each frog raises its arms as it hits. When
+A Claude Code mod: while Claude works, two pixel-art frogs play ping pong on a small band above the prompt. The right
+frog is you, the left one is Claude. The ball arcs across the table and each frog raises its arms as it hits. When
 the work is done, the band goes away (between turns it takes no room at all).
 
 - Works on macOS, Linux and Windows. It starts no processes, uses no network and reads no files.
@@ -20,16 +20,30 @@ the work is done, the band goes away (between turns it takes no room at all).
   asleep until the next turn starts; then one wakes with a start.
 - **A tool call fails:** the ball beans a frog on the head; it flips over with dizzy stars, then gets back up.
 - **A turn runs longer than 2 minutes:** the rally slows and the frogs take turns yawning.
-- **A permission prompt waits on you:** both stop and turn to face you, one tapping its foot.
+- **A permission prompt waits on you:** both stop and turn to face you, Claude's frog tapping its foot.
 - **You interrupt (Esc):** the ball freezes in mid-air, both shrug, and the band leaves.
 - **A turn finishes:** whoever touched the ball last scores and the winner hops. Each number sits by its frog, in the
-  table's top corners: yours on the left, Claude's on the right. The score belongs to the session: it starts at 0
+  table's top corners: Claude's on the left, yours on the right. The score belongs to the session: it starts at 0
   for each new session and after `/clear`, and a reload of the mod keeps it.
 - **The conversation is compacted:** both get squished flat, then pop back up.
-- **Subagents run:** each running subagent seats one of Claude's fans on the table, a tiny frog whose eyes follow
+- **Subagents run:** each running subagent seats one of Claude's fans on the table, at Claude's (left) end, a tiny frog whose eyes follow
   the ball. Fans drop in, bob in turn, cheer with star-yellow eyes when Claude's frog wins a point, and hop off when
   their agent is done (a fan the agent list stops naming leaves after 3 s). Four seats, then a dim "+N".
 - **Now and then (about 1 rally in 40):** a fly buzzes past and a frog snaps at it with its tongue, missing the ball.
+
+## Play it yourself
+
+Type `/frong` to turn play mode on (and `/frong` again, or `/frong off`, to turn it off). While it is on, the band
+stays above the prompt all the time and the ping pong is yours: move the mouse over the band and the brown paddle
+in front of the right frog, two big pixels tall, follows it up and down. Claude's frog on the left has a paddle of
+its own and plays by itself, a little late and a little off, so it can be beaten. Where the ball meets your paddle
+bends its flight, and it speeds up a little with each hit. A miss is a point to the other frog (the numbers by the
+frogs), and the next serve goes to whoever lost it. Moving the pointer off the band pauses the game.
+
+The play score is kept for the session, apart from the turn score. While play mode is on, the reactions (the bonk,
+the sleep, the yawns, the bean and the fly) and Claude's fans are not shown. Play mode needs a surface that draws a
+`Client` (the terminal and the desktop app); if the game fails to run on one, play mode turns itself off and the
+normal band comes back. Whether a plain mouse move (no button held) reaches the band depends on the terminal.
 
 ## How the desktop app draws it
 
@@ -92,6 +106,8 @@ Start a new session, or run `/reload-plugins`, to see it.
 - `hooks/match.tsx`: the band itself (`hooks/stage.ts` names it): the terminal's Rasters and blits, the desktop's
   flipbook, the animation timer.
 - `hooks/show.ts`: the pure state machine, timings and pictures for every reaction.
+- `hooks/playmode.tsx`: play mode's hooks (`/frong`, the points the game posts, the fallback) and its `Client`.
+- `hooks/play.tsx`: play mode's surface module, the game on the drawing thread; `hooks/rally.ts` its pure game.
 - `hooks/pong.ts`: the pure drawing code (frog sprites, the braille table canvas, cell encoding).
 - `hooks/svg.ts`: the pure desktop drawing: the sprites (or the cell grid) as pixel rects, and the SMIL flipbook.
 - `hooks/sprites.ts`: the desktop's sprites, pure data with no imports, made by `tools/make-sprites.ts`.

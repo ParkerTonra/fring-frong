@@ -17,6 +17,7 @@ import {
   turnEnd,
   turnStart,
 } from './show'
+import { registerPlay, registerPlayCommand } from './playmode'
 import { EAGER, stageRender, stageStart, stageTick } from './stage'
 
 // Fring Frong: while Claude works (a turn, or a subagent running), two frogs play ping pong on a band above the prompt,
@@ -52,6 +53,7 @@ export const register: Register = (on) => {
       game.scoreFor = null
       await sessionScore($) // a reload keeps this session's score; a new session starts at 0:0
       await stageStart($)
+      await registerPlayCommand($).catch(() => {}) // /frong: play mode (playmode.tsx)
     }
     return next(e)
   })
@@ -144,7 +146,7 @@ export const register: Register = (on) => {
     return next(e)
   })
 
-  // A subagent running: a fan of Claude's takes a seat on its side, and hops off when the agent is done.
+  // A subagent running: a fan of Claude's takes a seat on its side (the left frog's), and hops off when the agent is done.
   on('classic.SubagentStart', async ($, e, next) => {
     const now = await $.clock.now()
     game.st = agentStart(game.st, e.agent_id, now)
@@ -155,6 +157,8 @@ export const register: Register = (on) => {
     game.st = agentStop(game.st, e.agent_id, now)
     return next(e)
   })
+
+  registerPlay(on)
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => stageRender($, e, next))
 }

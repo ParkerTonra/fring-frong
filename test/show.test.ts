@@ -91,9 +91,9 @@ test('the winner is who touched last, and hops once', () => {
   expect(same(frame(show, 1000 + T.win).right, spriteCells(hopped(FROG_UP), true))).toBe(false)
 })
 
-test('waiting on the person: the right frog taps its foot', () => {
+test('waiting on the person: Claude\'s frog (the left) taps its foot', () => {
   const s = permissionAsked(turnStart(initial(), 0), 100)
-  const frames = [100, 350, 600, 850].map((t) => same(frame(s, t).right, spriteCells(FROG_TAP, true)))
+  const frames = [100, 350, 600, 850].map((t) => same(frame(s, t).left, spriteCells(FROG_TAP)))
   expect(frames.some((x) => x)).toBe(true)
   expect(frames.every((x) => x)).toBe(false)
 })
@@ -179,7 +179,7 @@ test('every frame names its frogs and ball (the desktop sprites) the same as its
 
 // ---- the score by its frogs ----
 
-test('each number sits by its frog: the user\'s in the top-left corner, Claude\'s in the top-right', () => {
+test('each number sits by its frog: Claude\'s in the top-left corner, the user\'s in the top-right', () => {
   expect(scoreText({ left: 0, right: 0 })).toEqual({ left: '', right: '' })
   expect(scoreText({ left: 3, right: 0 })).toEqual({ left: '3', right: '0' })
   expect(scoreText({ left: 150, right: 12 })).toEqual({ left: '99', right: '12' })
@@ -220,13 +220,13 @@ test('the numbers\' corners stay clear: the ball, the bonk\'s froglets and star,
   }
 })
 
-test('a fan per agent, seated right to left from Claude\'s frog; one agent seated twice is one fan', () => {
+test('a fan per agent, seated left to right from Claude\'s frog (the left); one agent seated twice is one fan', () => {
   const s = agentStart(seat(3), 'a1', 50)
   expect(fanCount(s)).toBe(3)
   const c = crowd(s, T.arrive + 10)
   expect(c.fans.map((f) => f.column)).toEqual([fanColumn(0), fanColumn(1), fanColumn(2)])
-  expect(c.fans[0]!.column + FAN_W).toBe(COLUMNS - SCORE_W)
-  expect(c.fans[1]!.column + FAN_W).toBeLessThan(c.fans[0]!.column)
+  expect(c.fans[0]!.column).toBe(SCORE_W)
+  expect(c.fans[0]!.column + FAN_W).toBeLessThan(c.fans[1]!.column)
   expect(c.more).toBe(0)
 })
 
@@ -236,7 +236,7 @@ test('past MAX_FANS the rest are counted, not drawn', () => {
   expect(c.more).toBe(4)
 })
 
-test('arriving, a fan drops in from above; seated, it bobs; leaving, it hops off right and is gone after T.leave', () => {
+test('arriving, a fan drops in from above; seated, it bobs; leaving, it hops off left and is gone after T.leave', () => {
   const s = seat(1, 1000)
   expect(crowd(s, 1000).fans[0]!.lift).toBe(2)
   expect(crowd(s, 1000 + T.arrive - 1).fans[0]!.lift).toBe(0)
@@ -245,7 +245,7 @@ test('arriving, a fan drops in from above; seated, it bobs; leaving, it hops off
   const off = agentStop(s, 'a0', 3000)
   expect(fanCount(off)).toBe(0)
   const cols = [0, 250, 450].map((t) => crowd(off, 3000 + t).fans[0]!.column)
-  expect(cols[2]!).toBeGreaterThan(cols[0]!)
+  expect(cols[2]!).toBeLessThan(cols[0]!)
   expect(step(off, 3000 + T.leave).fans.length).toBe(0)
   expect(agentStop(off, 'a0', 3100)).toBe(off)
 })
@@ -261,9 +261,9 @@ test('the agent list: running ids arrive, done (or only waiting) ids leave, an u
 })
 
 test('the fans cheer while Claude\'s frog hops for its point, not the user\'s, and sit still asleep', () => {
-  const s = { ...seat(2), p: 1.4 }
+  const s = { ...seat(2), p: 0.4 } // the left frog (Claude's) touched it last
   expect(crowd(turnEnd(s, 5000, 'answer').show, 5010).fans.every((f) => f.cheer)).toBe(true)
-  expect(crowd(turnEnd({ ...s, p: 0.4 }, 5000, 'answer').show, 5010).fans.some((f) => f.cheer)).toBe(false)
+  expect(crowd(turnEnd({ ...s, p: 1.4 }, 5000, 'answer').show, 5010).fans.some((f) => f.cheer)).toBe(false)
   expect(crowd(limit(s, 5000), 6000).fans.every((f) => f.lift === 0)).toBe(true)
 })
 

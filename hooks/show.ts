@@ -70,9 +70,9 @@ export const T = {
 } as const
 
 /**
- * Claude's fan club (one tiny frog per running subagent): how many show; past that, "+N". Four seats of 3 columns, one
- * apart, take columns 7..21: the score's corners stay clear on the right, and "+N" (up to "+99") fits in 4..6 with
- * the left frog's end of the table free.
+ * Claude's fan club (one tiny frog per running subagent): how many show; past that, "+N". Claude is the left frog, so
+ * four seats of 3 columns, one apart, take columns 2..16: the score's corners stay clear on the left, and "+N" (up to
+ * "+99") fits in 18..20 with the user's (the right frog's) end of the table free.
  */
 export const MAX_FANS = 4
 /** A fan's width in table columns (two quadrant pixels a column). */
@@ -80,12 +80,15 @@ export const FAN_W = 3
 /** The columns each side's number takes in the table's top row, next to its frog (99 at most). */
 export const SCORE_W = 2
 /**
- * Where fan `k` sits (0 the one next to Claude's frog): its left column on the table. Three columns wide, one apart,
- * and clear of the score's two corner columns, so a hopping head never meets Claude's number.
+ * Where fan `k` sits (0 the one next to Claude's frog, the left one): its left column on the table. Three columns
+ * wide, one apart, and clear of the score's two corner columns, so a hopping head never meets Claude's number.
  */
-export const fanColumn = (k: number): number => COLUMNS - SCORE_W - FAN_W - (FAN_W + 1) * k
+export const fanColumn = (k: number): number => SCORE_W + (FAN_W + 1) * k
 
 export type Side = 'left' | 'right'
+/** Who is who: the right frog is the user, the left one Claude (its fans sit at its end). */
+export const USER: Side = 'right'
+export const CLAUDE: Side = 'left'
 export type Score = { left: number; right: number; session?: string }
 
 export type Show = {
@@ -335,7 +338,7 @@ export type Crowd = { fans: Pose[]; more: number }
 
 /**
  * Where each fan is at `now`: arriving drops in from the top row, seated bobs a cell up (each a beat after the one
- * beside it), leaving hops off to the right; all of them cheer while Claude's frog (the right) hops for a point it
+ * beside it), leaving hops off to the left; all of them cheer while Claude's frog (the left) hops for a point it
  * won (star eyes, a quick hop a cell up), and sit still while the frogs sleep. Every move is by whole cells: a fan is
  * one cell row tall, and half a cell off would put see-through, eye and face colours in one cell (three colours).
  * Seated, bobbing and cheering they keep below the top row, the fly's.
@@ -343,7 +346,7 @@ export type Crowd = { fans: Pose[]; more: number }
 export function crowd(s: Show, now: number, high = false): Crowd {
   const shown = s.fans.slice(0, MAX_FANS)
   const more = fanCount(s) - shown.filter((f) => f.goneAt === null).length
-  const cheering = outro(s, now) && s.endKind === 'win' && s.winner === 'right'
+  const cheering = outro(s, now) && s.endKind === 'win' && s.winner === CLAUDE
   const asleep = s.sleepAt !== null
   // the fans watch the ball: their eyes follow it while the rally runs (it is in cells here, its dots halved)
   const ballColumn = s.working && s.sleepAt === null ? (high ? highBallAt(s.p) : ballAt(s.p, COLUMNS, ROWS)).x / 2 : -1
@@ -352,12 +355,12 @@ export function crowd(s: Show, now: number, high = false): Crowd {
     const look: Side = ballColumn > column + FAN_W / 2 ? 'right' : 'left'
     if (f.goneAt !== null) {
       const t = Math.max(0, now - f.goneAt)
-      const hop = Math.floor((t / T.leave) * 3) // three hops to the right, off the table
-      return { column: column + 1 + hop, lift: hop % 2 === 0 ? 1 : 0, cheer: false, look: 'right' }
+      const hop = Math.floor((t / T.leave) * 3) // three hops to the left, off the table
+      return { column: column - 1 - hop, lift: hop % 2 === 0 ? 1 : 0, cheer: false, look: 'left' }
     }
     const t = now - f.at
     if (t >= 0 && t < T.arrive) return { column, lift: 2 - Math.floor((t / T.arrive) * 3), cheer: false, look }
-    if (asleep) return { column, lift: 0, cheer: false, look: 'left' }
+    if (asleep) return { column, lift: 0, cheer: false, look: 'right' }
     if (cheering) return { column, lift: Math.floor(now / T.cheer + k) % 2 === 0 ? 1 : 0, cheer: true, look }
     const ph = (((now + k * (T.bob / 4)) % T.bob) + T.bob) % T.bob
     return { column, lift: ph < T.bob / 4 ? 1 : 0, cheer: false, look }
@@ -381,7 +384,7 @@ const fanCells = (f: Pose): readonly Cell[] => FAN_CELLS[f.cheer ? 'cheer' : f.l
 
 /**
  * Claude's fans as tiny quadrant-pixel frogs laid over the table (the terminal's Raster and the desktop's Svg alike),
- * one cell row each, sitting on its bottom row `lift` rows up, with "+N" dimly left of the last seat. A fan covers
+ * one cell row each, sitting on its bottom row `lift` rows up, with "+N" dimly right of the last seat. A fan covers
  * only plain table cells: the ball, the fly, the tongue, a froglet and the score stay on top.
  */
 export function layFans(table: readonly Cell[], c: Crowd | undefined): Cell[] {
@@ -402,9 +405,9 @@ export function layFans(table: readonly Cell[], c: Crowd | undefined): Cell[] {
   }
   if (c.more > 0) {
     const text = '+' + Math.min(99, c.more)
-    const right = fanColumn(MAX_FANS - 1) - 1
+    const left = fanColumn(MAX_FANS - 1) + FAN_W + 1
     ;[...text].forEach((ch, i) => {
-      const at = (ROWS - 1) * COLUMNS + right - text.length + 1 + i
+      const at = (ROWS - 1) * COLUMNS + left + i
       if (at >= (ROWS - 1) * COLUMNS && plain(at)) out[at] = [ch.codePointAt(0)!, TABLE, 0x01000000]
     })
   }
@@ -416,8 +419,8 @@ export const scoreText = (sc: Score): { left: string; right: string } =>
   sc.left + sc.right > 0 ? { left: String(Math.min(99, sc.left)), right: String(Math.min(99, sc.right)) } : { left: '', right: '' }
 
 /**
- * The score by its frogs: the user's number dimly in the table's top-left corner, beside the left frog's head, and
- * Claude's in the top-right corner beside the right frog's. The ball never flies that high at the ends, the bonk's
+ * The score by its frogs: Claude's number dimly in the table's top-left corner, beside the left frog's head, and
+ * the user's in the top-right corner beside the right frog's. The ball never flies that high at the ends, the bonk's
  * stars twinkle in the middle, and the fans' seats keep clear of those columns.
  */
 export function withScore(table: readonly Cell[], sc: Score): Cell[] {
@@ -521,7 +524,7 @@ function matchFrame(s: Show, now: number, o: FrameOptions): Frame {
   if (s.waitAt !== null) {
     ball(COLUMNS - 1, restY) // resting mid-table
     const tap = Math.floor((now - s.waitAt) / 250) % 2 === 1
-    return out({ pose: 'face' }, { pose: tap ? 'tap' : 'face' })
+    return out({ pose: tap ? 'tap' : 'face' }, { pose: 'face' }) // Claude's frog (the left) taps its foot, waiting on you
   }
   if (within(s.bonkAt, now, BONK_MS)) return bonkFrame(now, s.bonkAt!)
   if (within(s.beanAt, now, BEAN_MS)) {

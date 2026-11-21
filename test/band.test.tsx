@@ -57,11 +57,11 @@ async function band($: any): Promise<{ left: Cells; table: Cells; right: Cells; 
     const t = await get('table')
     const r = await get('frogR')
     const table = decode(t.props.cells)
-    // the score by its frogs: letters (not braille) in the table's top-left corner (the user's) and top-right (Claude's)
+    // the score by its frogs: letters (not braille) in the table's top-left corner (Claude's) and top-right (the user's)
     const text = (cells: Cells) => cells.filter((c) => c[0] < 0x2580).map((c) => String.fromCodePoint(c[0])).join('')
-    const you = text(table.slice(0, 2))
-    const claude = text(table.slice(COLUMNS - 2, COLUMNS))
-    return { left: decode(l.props.cells), table, right: decode(r.props.cells), score: you || claude ? you + ':' + claude : undefined }
+    const claude = text(table.slice(0, 2))
+    const you = text(table.slice(COLUMNS - 2, COLUMNS))
+    return { left: decode(l.props.cells), table, right: decode(r.props.cells), score: you || claude ? claude + ':' + you : undefined }
   } finally {
     await ui.unmount()
   }
@@ -277,7 +277,7 @@ test('no subagents: no fans on the table', async ($, on) => {
   expect(fans((await band($))!.table)).toBe(0)
 })
 
-test('background subagents running with no turn: the match is on, a fan each, seated from Claude\'s frog leftward', async ($, on) => {
+test('background subagents running with no turn: the match is on, a fan each, seated from Claude\'s frog (the left) rightward', async ($, on) => {
   const a = agents(on)
   const clock = await setup($, on)
   expect(await band($)).toBe(null)
@@ -286,8 +286,8 @@ test('background subagents running with no turn: the match is on, a fan each, se
   const b = (await band($))!
   expect(b).not.toBe(null)
   expect(fans(b.table)).toBe(3)
-  expect(Math.max(...fanColumns(b.table))).toBe(COLUMNS - 3) // clear of Claude's number in the last two columns
-  expect(b.table.some((c) => quad(c[0]) && c[1] === PUPIL)).toBe(true)
+  expect(Math.min(...fanColumns(b.table))).toBe(2) // clear of Claude's number in the first two columns
+  expect(b.table.some((c) => quad(c[0]) && (c[1] === PUPIL || c[2] === PUPIL))).toBe(true)
   expect(b.table.some((c) => quad(c[0]) && c[2] === MOUTH)).toBe(true)
   a.list = a.list.map((x) => ({ ...x, status: 'completed' }))
   await clock.advance(1100 + T.leave)
@@ -346,15 +346,15 @@ test('the fans cheer (star-bright eyes) when Claude\'s frog wins a point, not wh
   await clock.advance(1100 + T.arrive)
   const cheer = (t: Cells) => t.some((c) => quad(c[0]) && (c[1] === STAR || c[2] === STAR))
   expect(cheer((await band($))!.table)).toBe(false)
-  await clock.advance(900) // 2600 ms into the turn: the ball on its way back from the right frog
+  // 1700 ms into the turn: the ball on its way from the left frog, Claude's
   await end($, 'answer')
   await clock.advance(20)
   const won = (await band($))!
-  expect(won.score).toBe('0:1')
+  expect(won.score).toBe('1:0')
   expect(cheer(won.table)).toBe(true)
   await clock.advance(T.win)
   await start($, 't2')
-  await clock.advance(400)
+  await clock.advance(1300) // on its way back from the right frog: the user's point
   await end($, 'answer', 't2')
   await clock.advance(20)
   const lost = (await band($))!
