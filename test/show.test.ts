@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BALL, DEFAULT_COLOR, FROGLET, FROG_DOWN, FROG_TAP, FROG_TONGUE, FROG_UP, FROG_YAWN, PALETTE, QUAD, STAR, hopped, spriteCells, starred, starsAbove } from '../hooks/pong'
+import { BALL, DEFAULT_COLOR, SCORE, FROGLET, FROG_DOWN, FROG_TAP, FROG_TONGUE, FROG_UP, FROG_YAWN, PALETTE, QUAD, STAR, hopped, spriteCells, starred, starsAbove } from '../hooks/pong'
 import {
   COLUMNS,
   FAN,
@@ -187,6 +187,8 @@ test('each number sits by its frog: Claude\'s in the top-left corner, the user\'
   expect(t.length).toBe(COLUMNS * 3)
   expect(String.fromCodePoint(t[0]![0])).toBe('4')
   expect(String.fromCodePoint(t[COLUMNS - 1]![0])).toBe('7')
+  expect([t[0]![1], t[COLUMNS - 1]![1]]).toEqual([SCORE, SCORE]) // in red
+  expect(SCORE).toBe(0xe5484d)
   const two = withScore(frame(turnStart(initial(), 0), 0).table, { left: 12, right: 34 })
   expect(String.fromCodePoint(two[0]![0], two[1]![0])).toBe('12')
   expect(String.fromCodePoint(two[COLUMNS - 2]![0], two[COLUMNS - 1]![0])).toBe('34')

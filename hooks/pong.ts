@@ -14,6 +14,8 @@ export const BALL = 0xfff2cc
 /** The ball raised over a living table top (show.ts's `high` frames): a bright aqua. */
 export const BALL_HI = 0x4df8ff
 export const TABLE = 0x5a6a78
+/** The score's numbers by the frogs (the turn score and the play score): a clear red, on the table and on the app. */
+export const SCORE = 0xe5484d
 export const TONGUE = 0xe0607a
 export const FLY = 0xb8b8b8
 export const STAR = 0xffd84a

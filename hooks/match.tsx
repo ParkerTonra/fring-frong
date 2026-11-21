@@ -2,8 +2,8 @@
 // the prompt, and the band goes when the match does. The terminal gets three Rasters, repainted by $.ui.blit on every
 // tick. The desktop app has no Raster and no blit, so it gets one Svg flipbook (svg.ts) of the frames show.ts works out
 // ahead (reel): the app plays it with SMIL, and the band redraws only when the show changes course or the reel runs out.
-// Unless /frong is off, the terminal's band is a Client instead (playmode.tsx): the same picture, and a game when the
-// pointer comes over it; after /frong on it is there all the time, on the desktop app too.
+// Unless /frong is off, the band is a Client instead (playmode.tsx), on the terminal and the desktop app alike: the same
+// picture, and a game when the pointer comes over it; after /frong on it is there all the time.
 
 import type { CoreEngineInterface, RenderElement } from 'claude-code'
 
@@ -19,6 +19,11 @@ type $ = CoreEngineInterface
 const FRAME_MS = 66
 /** A turn's start goes through the tick before the engine sees it, and the tick after a turn's start or end is awaited. */
 export const MATCH_EAGER = true
+/**
+ * The desktop app's band is the game by default, as the terminal's is. A Client draws with the terminal's elements on
+ * every surface (no Svg), so there it is the terminal's picture: the Svg flipbook stays for /frong off and the fallback.
+ */
+export const MATCH_DESKTOP_GAME = true
 
 let bandId: string | null = null
 let desk: Reel | null = null // the reel the desktop band plays, while it shows one
@@ -79,7 +84,7 @@ export async function matchRender($: $, e: any, next: (e: any) => any): Promise<
   const now = await $.clock.now()
   // The atom makes the band redraw when it comes and goes; the clock decides, so a late tick shows nothing stale.
   const shown = (await readShown($)) && visible(game.st, now)
-  if ((await playing($, e)) && (shown || (await playMode($)) === 'on')) {
+  if ((await playing($, e, MATCH_DESKTOP_GAME)) && (shown || (await playMode($)) === 'on')) {
     // the band as a Client: the match's picture, and a game when the pointer comes (after /frong on, all the time)
     bandId = null
     desk = null

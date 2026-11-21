@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { type Cell, Canvas, DEFAULT_COLOR } from '../hooks/pong'
+import { type Cell, Canvas, DEFAULT_COLOR, SCORE } from '../hooks/pong'
 import {
   LEFT_PADDLE_AT,
   P,
@@ -134,6 +134,7 @@ test('a miss is a point to the other frog: it hops, a pause, then the serve goes
   const ch = (i: number) => String.fromCodePoint(cells[TABLE_AT + i]![0])
   expect(ch(0)).toBe('3')
   expect(ch(COLUMNS - 2) + ch(COLUMNS - 1)).toBe('12')
+  expect([0, COLUMNS - 2, COLUMNS - 1].map((i) => cells[TABLE_AT + i]![1])).toEqual([SCORE, SCORE, SCORE]) // in red
 })
 
 test('the ball bounces off the table\'s top and bottom', () => {

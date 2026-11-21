@@ -1,7 +1,8 @@
 # Fring Frong
 
-**Terminal and desktop app.** The terminal draws the band with `Raster` cells; the Claude desktop app draws the same
-show as one `Svg` of detailed 16-bit-style pixel-art frogs. The IDE extensions and mobile show nothing.
+**Terminal and desktop app.** On both, while Claude works the band is a game you can join (see "Play it yourself"),
+drawn in the terminal's own pixel cells. With `/frong off` the terminal draws the show with `Raster` cells and the
+Claude desktop app as one `Svg` of detailed 16-bit-style pixel-art frogs. The IDE extensions and mobile show nothing.
 
 A Claude Code mod: while Claude works, two pixel-art frogs play ping pong on a small band above the prompt. The right
 frog is you, the left one is Claude. The ball arcs across the table and each frog raises its arms as it hits. When
@@ -22,8 +23,8 @@ the work is done, the band goes away (between turns it takes no room at all).
 - **A turn runs longer than 2 minutes:** the rally slows and the frogs take turns yawning.
 - **A permission prompt waits on you:** both stop and turn to face you, Claude's frog tapping its foot.
 - **You interrupt (Esc):** the ball freezes in mid-air, both shrug, and the band leaves.
-- **A turn finishes:** whoever touched the ball last scores and the winner hops. Each number sits by its frog, in the
-  table's top corners: Claude's on the left, yours on the right. The score belongs to the session: it starts at 0
+- **A turn finishes:** whoever touched the ball last scores and the winner hops. Each number sits by its frog, in red, in
+  the table's top corners: Claude's on the left, yours on the right. The score belongs to the session: it starts at 0
   for each new session and after `/clear`, and a reload of the mod keeps it.
 - **The conversation is compacted:** both get squished flat, then pop back up.
 - **Subagents run:** each running subagent seats one of Claude's fans on the table, at Claude's (left) end, a tiny frog whose eyes follow
@@ -33,7 +34,8 @@ the work is done, the band goes away (between turns it takes no room at all).
 
 ## Play it yourself
 
-The frogs' match is a game you can join. While Claude works, the band plays it in the terminal: both frogs have a brown
+The frogs' match is a game you can join. While Claude works, the band plays it, in the terminal and in the desktop app
+alike: both frogs have a brown
 paddle, two big pixels tall, and rally by themselves. Take the right frog's paddle whenever you like: bring the mouse
 over the band and leave it there a moment (a third of a second; just crossing the band takes nothing), and the paddle
 follows the mouse up and down. Claude's frog on the left keeps playing by itself, a little late and a little off, so it
@@ -46,17 +48,24 @@ game plays on. When the pointer has been off the band for 2 seconds, or has sat 
 its paddle back and plays on by itself. With no match on (no turn running) the band shows the frogs as ever, and
 bringing the mouse over it starts a game all the same, which lasts until you leave.
 
-`/frong` picks how the band treats the mouse: `/frong off` leaves it alone (the band as it always was), `/frong on`
-makes the band a game on the desktop app too (which otherwise keeps its own drawn band) and keeps it on screen
-between turns; `/frong` alone turns it off, or on again from off. The play score is kept for the session, apart from
+`/frong` picks how the band treats the mouse: `/frong off` leaves it alone (the band as it always was: the terminal's
+cells, and the desktop app's drawn sprites), `/frong on` keeps the game on screen between turns as well; `/frong`
+alone turns it off, or on again from off. The play score is kept for the session, apart from
 the turn score. While the match is a game, the frogs' reactions (the bonk, the bean, the shrug) still show when they
 happen, and Claude's fans sit on the table; while you hold the paddle the reactions wait. The game needs a surface that
-draws a `Client`; if it fails to run on one, the band turns the game off there and the normal band comes back. Whether
+draws a `Client`; if it fails to run on one, the band turns the game off and the normal band comes back (on the
+desktop app, the drawn sprites). Whether
 a plain mouse move (no button held) reaches the band depends on the terminal.
 
 ## How the desktop app draws it
 
-The desktop app has no `Raster` and no `$.ui.blit`, and redrawing an `Svg` 15 times a second would send the whole
+By default the desktop app's band is the same game as the terminal's, with the same timings, reactions, fans and
+scores. A game has to answer the mouse at once, and on the desktop app only a `Client` (a surface module that runs on
+the drawing thread) hears the pointer; a `Client` draws with the terminal's elements on every surface (`Box` and
+`Text`, no `Svg`), so the game shows the terminal's pixel cells there too. The drawn sprites below are the desktop
+band with `/frong off`, and the band that comes back if the game cannot run.
+
+With `/frong off` the desktop app has no `Raster` and no `$.ui.blit`, and redrawing an `Svg` 15 times a second would send the whole
 picture across each time. So the mod works out the next stretch of the show ahead of time, with the same state
 machine and the same frames the terminal ticks through, and sends it as one SVG flipbook of crisp pixel rects
 (`shape-rendering="crispEdges"`) shown in turn by SMIL. Each part of the band (each frog, the ball, each fan, the rest

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { FROGLET, FROG_DOWN, FROG_FACE, FROG_FLAT, FROG_SHRUG, FROG_SLEEP, FROG_TAP, FROG_TONGUE, FROG_UP, FROG_YAWN, PALETTE, spriteCells } from '../hooks/pong'
+import { FROGLET, FROG_DOWN, FROG_FACE, FROG_FLAT, FROG_SHRUG, FROG_SLEEP, FROG_TAP, FROG_TONGUE, FROG_UP, FROG_YAWN, PALETTE, SCORE, spriteCells } from '../hooks/pong'
 import { COLUMNS, FAN, MAX_FANS, T, agentStart, agentStop, frame, initial, limit, permissionAsked, queued, reel, toolError, turnEnd, turnStart, withScore } from '../hooks/show'
 import { DESK_STYLE, HEIGHT_PX, MAX_SOURCE, VIEW_H, VIEW_W, WIDTH_PX, type Style, frameRects, svgFlipbook, svgFrame, viewH } from '../hooks/svg'
 import { BALLS, DESK_SIZE, FANS, FROGLETS, FROGS, SPRITE_PALETTE, STARS, type FrogPose, fineUnit, unit } from '../hooks/sprites'
@@ -190,7 +190,7 @@ test('the sprite style draws the fans, the ball, the bonk\'s froglets and the sc
     expect(onTable.filter((r) => r.color === SPRITE_PALETTE.R && r.w === fineUnit(size)).length).toBeGreaterThanOrEqual(2) // the fans' mouths
     expect(onTable.length).toBeGreaterThan(fanPx * 2)
     expect(rects.some((r) => r.color === 0xfff2cc)).toBe(true) // the ball
-    expect(rects.filter((r) => r.w === 1 && r.color === 0x5a6a78).length).toBeGreaterThan(5) // pixel digits
+    expect(rects.filter((r) => r.w === 1 && r.color === SCORE).length).toBeGreaterThan(5) // pixel digits, in red
     const bonk = frame(queued(turnStart(initial(), 0), 0), T.dash + 100)
     const b = frameRects(bonk, size)
     expect(b.filter((r) => r.x < 32).length).toBe(0) // the frogs left their posts

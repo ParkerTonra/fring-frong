@@ -4,7 +4,7 @@
 // table (the stage's live meter, where it has one). The pointer gone a while, the right frog plays on by itself. No $,
 // no clock: every call is handed the time that passed. The surface module (play.tsx) runs it on the drawing thread.
 
-import { type Cell, BALL, Canvas, DEFAULT_COLOR, TABLE } from './pong'
+import { type Cell, BALL, Canvas, DEFAULT_COLOR, SCORE, TABLE } from './pong'
 import { COLUMNS, CLAUDE, FROG_COLUMNS, ROWS, type FrogLook, type Side, T, USER, frogCells } from './show'
 
 /** The play band's region in cells: left frog, its paddle's column, the table, the user's paddle column, right frog. */
@@ -302,7 +302,7 @@ export function playCells(r: Rally, under?: readonly Cell[] | null): Cell[] {
   const lay = (s: string, at: number) =>
     [...s].forEach((ch, i) => {
       const cell = table[at + i]!
-      if (cell[1] !== BALL) table[at + i] = [ch.codePointAt(0)!, TABLE, DEFAULT_COLOR]
+      if (cell[1] !== BALL) table[at + i] = [ch.codePointAt(0)!, SCORE, DEFAULT_COLOR]
     })
   const left = String(Math.min(99, CLAUDE === 'left' ? r.score.claude : r.score.you))
   const right = String(Math.min(99, CLAUDE === 'left' ? r.score.you : r.score.claude))

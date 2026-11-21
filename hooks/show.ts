@@ -18,6 +18,7 @@ import {
   FROG_UP,
   FROG_YAWN,
   FROGLET,
+  SCORE,
   STAR,
   TABLE,
   TONGUE,
@@ -419,14 +420,14 @@ export const scoreText = (sc: Score): { left: string; right: string } =>
   sc.left + sc.right > 0 ? { left: String(Math.min(99, sc.left)), right: String(Math.min(99, sc.right)) } : { left: '', right: '' }
 
 /**
- * The score by its frogs: Claude's number dimly in the table's top-left corner, beside the left frog's head, and
+ * The score by its frogs, in red: Claude's number in the table's top-left corner, beside the left frog's head, and
  * the user's in the top-right corner beside the right frog's. The ball never flies that high at the ends, the bonk's
  * stars twinkle in the middle, and the fans' seats keep clear of those columns.
  */
 export function withScore(table: readonly Cell[], sc: Score): Cell[] {
   const text = scoreText(sc)
   const out = table.map((c) => [...c] as Cell)
-  const lay = (s: string, at: number) => [...s].forEach((ch, i) => (out[at + i] = [ch.codePointAt(0)!, TABLE, 0x01000000]))
+  const lay = (s: string, at: number) => [...s].forEach((ch, i) => (out[at + i] = [ch.codePointAt(0)!, SCORE, 0x01000000]))
   lay(text.left, 0)
   lay(text.right, COLUMNS - text.right.length)
   return out

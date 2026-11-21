@@ -372,8 +372,8 @@ async function desktopBand($: any): Promise<{ source: string; score?: string } |
   try {
     const svg = (await ui.find({ type: 'Svg' } as any)) as any
     if (!svg) return null
-    // the score's digits: 1 x 1 unit pixels in the table's slate (3 x 3 in the sprite style's thirds of a unit)
-    const digits = /fill="#5a6a78" d="[^"]*h(1v1h-1|3v3h-3)z/.test(svg.props.source)
+    // the score's digits: 1 x 1 unit pixels in red (3 x 3 in the sprite style's thirds of a unit)
+    const digits = /fill="#e5484d" d="[^"]*h(1v1h-1|3v3h-3)z/.test(svg.props.source)
     return { source: svg.props.source, score: digits ? 'shown' : undefined }
   } finally {
     await ui.unmount()

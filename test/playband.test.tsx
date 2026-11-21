@@ -5,9 +5,10 @@ import { PLUGIN } from '../hooks/game'
 import { PLAY_OFF_TEXT, PLAY_ON_TEXT } from '../hooks/playmode'
 import { LEFT_PADDLE_AT, PLAY_COLUMNS, PLAY_ROWS, RIGHT_PADDLE_AT, TABLE_AT } from '../hooks/rally'
 import { COLUMNS } from '../hooks/show'
+import { DESKTOP_GAME } from '../hooks/stage'
 
 // The band as a game through the engine: /frong (auto, on, off), the band as a Client on the terminal (and on the desktop
-// with /frong on), the show it draws until the pointer stays over it, the pointer, the game's clock, its points reaching
+// by default where the stage says so, DESKTOP_GAME: the public match's; else after /frong on), the show it draws until the pointer stays over it, the pointer, the game's clock, its points reaching
 // the hooks, and the fallback when the game fails. Whichever stage this build draws.
 // In auto this build's band comes with a turn (the public match stage has no band at rest), so default-mode checks start one.
 
@@ -56,14 +57,15 @@ async function grid(ui: any): Promise<[string, string | undefined][][]> {
 const column = (g: [string, string | undefined][][], at: number) => g.map((row) => row[at]!)
 const paddle = (g: [string, string | undefined][][], at: number) => column(g, at).map(([ch, c]) => (ch !== ' ' && c === BROWN ? ch : '.')).join('')
 
-test('/frong: auto by default (the terminal band is the game, the desktop app keeps its drawn band), on and off, and says how to play', async ($, on) => {
+test('/frong: auto by default (the terminal band is the game; the desktop app\'s too where the stage says so, else its drawn band), on and off, and says how to play', async ($, on) => {
   const clock = await setup($, on)
   await working($, clock)
   const term = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(((await term.find({ type: 'Client' } as any)) as any)?.key).toBe('play') // no /frong needed
   await term.unmount()
   const desk = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await desk.find({ type: 'Client' } as any)).toBeUndefined() // the desktop app's band stays as drawn
+  if (DESKTOP_GAME) expect(((await desk.find({ type: 'Client' } as any)) as any)?.key).toBe('play') // the public match: the game there too
+  else expect(await desk.find({ type: 'Client' } as any)).toBeUndefined() // an add-on's stage: the desktop app's band stays as drawn
   await desk.unmount()
   expect((await frong($)).text).toBe(PLAY_OFF_TEXT) // no argument: from auto it turns off
   for (const surface of SURFACES) {
@@ -303,4 +305,45 @@ test('a game that fails on a surface turns play mode off, and the normal band co
     expect((await frong($)).text).toBe(PLAY_ON_TEXT) // it was off
     await frong($, 'off')
   }
+})
+
+test('on the desktop app, by default where the stage says so, the match is the game as on the terminal: the paddle is taken by a resting pointer and handed back; /frong off brings the Svg back', async ($, on) => {
+  if (!DESKTOP_GAME) return // an add-on's stage keeps its drawn desktop band until /frong on (the tests above)
+  const clock = await setup($, on)
+  await working($, clock)
+  const ui: any = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Svg' } as any)).toBeUndefined()
+  const c: any = await ui.find({ type: 'Client' } as any)
+  expect([c?.key, c?.props.width, c?.props.height]).toEqual(['play', PLAY_COLUMNS, PLAY_ROWS])
+  await ui.advance(200)
+  expect(paddle(await grid(ui), RIGHT_PADDLE_AT)).not.toBe(BLANK) // a plain rally: the game, both frogs by themselves
+  await ui.pointer({ type: 'move', x: 20, y: 0, in: 'play' })
+  await ui.advance(100) // only crossing: still the frog's
+  await ui.pointer({ type: 'move', x: 20, y: 2, in: 'play' })
+  await ui.advance(340) // resting: the person's
+  expect(paddle(await grid(ui), RIGHT_PADDLE_AT)).toBe('..█')
+  await ui.pointer({ type: 'move', x: 20, y: 0, in: 'play' })
+  await ui.advance(80)
+  expect(paddle(await grid(ui), RIGHT_PADDLE_AT)).toBe('█..') // it follows the mouse
+  await ui.unmount()
+  await frong($, 'off')
+  const off: any = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await off.find({ type: 'Client' } as any)).toBeUndefined()
+  expect(((await off.find({ type: 'Svg' } as any)) as any)?.props.source.startsWith('<svg')).toBe(true) // the flipbook
+  await off.unmount()
+})
+
+test('on the desktop app a default game that fails turns play mode off there, and the Svg band comes back', async ($, on) => {
+  if (!DESKTOP_GAME) return
+  const clock = await setup($, on, { FRING_FRONG_PLAY_FAULT: '1' })
+  await working($, clock)
+  const failed = await $.ui.mount({ ...BAND, surface: 'desktop' }).then(
+    (ui: any) => ui.drawn({ in: 'play' }).then(() => 'drawn', () => 'fault'),
+    () => 'fault',
+  )
+  expect(failed).toBe('fault')
+  const ui: any = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Client' } as any)).toBeUndefined()
+  expect(await ui.find({ type: 'Svg' } as any)).toBeDefined()
+  await ui.unmount()
 })

@@ -1,7 +1,8 @@
 // The band as a game, the hooks' side (both stages call it). By default the terminal's band is a Client (play.tsx): it
-// shows the stage's own picture, and when the pointer comes over it the frogs' ping pong is the person's to play.
-// /frong off leaves the mouse alone (the band as the stage draws it); /frong on makes the band a Client on the desktop
-// app too, and keeps a band that comes and goes there all the time. A Client that fails on a surface turns it off.
+// shows the stage's own picture, and when the pointer comes over it the frogs' ping pong is the person's to play. The
+// match's stage makes the desktop app's band the same Client by default; an add-on's stage may keep its drawn one until
+// /frong on. /frong off leaves the mouse alone (the band as the stage draws it: the Svg flipbook on the desktop app);
+// /frong on keeps a band that comes and goes there all the time. A Client that fails on a surface turns it off.
 
 import type { CoreEngineInterface, On, RenderElement } from 'claude-code'
 
@@ -23,11 +24,14 @@ export function playMode($: $): Promise<PlayMode> {
   return readPlay($)
 }
 
-/** The band is a Client on this surface: on the terminal unless /frong off, on the desktop app only after /frong on. */
-export async function playing($: $, e: any): Promise<boolean> {
+/**
+ * The band is a Client on this surface: on the terminal unless /frong off; on the desktop app too unless /frong off when
+ * the stage says so (`desktop`, the match's stage), else only after /frong on (an add-on's stage may keep its drawn one).
+ */
+export async function playing($: $, e: any, desktop = false): Promise<boolean> {
   const mode = await readPlay($)
   if (mode === 'off') return false
-  return e.surface === 'terminal' || (e.surface === 'desktop' && mode === 'on')
+  return e.surface === 'terminal' || (e.surface === 'desktop' && (mode === 'on' || desktop))
 }
 
 // The props last handed to each drawing's Client, so an ask that would change nothing is answered with nothing.
