@@ -82,9 +82,8 @@ test('/frong: auto by default (the terminal band is the game, the desktop app ke
   expect(PLAY_ON_TEXT.split('\n').length).toBe(1)
 })
 
-test('the band is one Client over both frogs and the table, showing the stage\'s own picture (no paddles) until a pointer stays', async ($, on) => {
-  const clock = await setup($, on)
-  await working($, clock)
+test('the band is one Client over both frogs and the table; with no match on it shows the stage\'s own picture (no paddles) until a pointer stays', async ($, on) => {
+  await setup($, on)
   await frong($, 'on')
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...BAND, surface })
@@ -107,26 +106,48 @@ test('the band is one Client over both frogs and the table, showing the stage\'s
   await ui.unmount()
 })
 
-test('while Claude works the show is the match, and it keeps playing for as long as no pointer is on it', async ($, on) => {
+test('while Claude works the match is the game, played by both frogs until the person takes the paddle; nobody\'s points count', async ($, on) => {
   const clock = await setup($, on)
   await working($, clock)
   const ui: any = await $.ui.mount({ ...BAND, surface: 'terminal' })
   const tables = new Set<string>()
-  for (let i = 0; i < 24; i++) {
-    await clock.advance(250) // the hooks' clock, which the show's picture is drawn at
+  const rights = new Set<string>()
+  for (let i = 0; i < 40; i++) {
+    await clock.advance(250) // the hooks' clock, which the show is worked out at
     await ui.advance(250)
     const g = await grid(ui)
-    expect(paddle(g, RIGHT_PADDLE_AT)).toBe(BLANK)
+    expect(paddle(g, LEFT_PADDLE_AT)).not.toBe(BLANK) // both paddles are there: it is the game
+    rights.add(paddle(g, RIGHT_PADDLE_AT))
     tables.add(g.map((row) => row.slice(TABLE_AT, TABLE_AT + COLUMNS).map(([ch]) => ch).join('')).join('\n'))
+    const l = g[0]![TABLE_AT]![0]
+    const r = g[0]![TABLE_AT + COLUMNS - 1]![0]
+    if (/^\d$/.test(l)) expect(l).toBe('0')
+    if (/^\d$/.test(r)) expect(r).toBe('0')
   }
-  expect(tables.size).toBeGreaterThan(5) // the ball flies, the show lives
+  expect(tables.size).toBeGreaterThan(5) // the ball flies
+  expect(rights.size).toBeGreaterThan(1) // the right frog plays by itself
+  // the person takes the paddle in that same rally
+  await ui.pointer({ type: 'move', x: 20, y: 0, in: 'play' })
+  await ui.advance(340)
+  expect(paddle(await grid(ui), RIGHT_PADDLE_AT)).toBe('█..')
+  await ui.pointer({ type: 'move', x: 20, y: 2, in: 'play' })
+  expect(paddle(await grid(ui), RIGHT_PADDLE_AT)).toBe('..█')
+  // and hands it back: gone 2 s, the right frog plays on by itself and the match goes on
+  await ui.pointer({ type: 'leave', x: 20, y: -1, in: 'play' })
+  const back = new Set<string>()
+  for (let i = 0; i < 24; i++) {
+    await clock.advance(250)
+    await ui.advance(250)
+    back.add(paddle(await grid(ui), RIGHT_PADDLE_AT))
+  }
+  expect(back.has(BLANK)).toBe(false)
+  expect(back.size).toBeGreaterThan(1)
   await ui.unmount()
 })
 
 test('the pointer staying on the band starts the game: the user\'s paddle (by the right frog) follows its row (hover moves, no button), clamped', async ($, on) => {
-  const clock = await setup($, on)
-  await working($, clock)
-  await frong($, 'on')
+  await setup($, on)
+  await frong($, 'on') // no match on: the band shows the frogs until the pointer stays
   for (const surface of SURFACES) {
     const ui: any = await $.ui.mount({ ...BAND, surface })
     await ui.advance(200)
@@ -149,8 +170,8 @@ test('the pointer staying on the band starts the game: the user\'s paddle (by th
 })
 
 test('a pointer only crossing the band starts no game', async ($, on) => {
-  const clock = await setup($, on)
-  await working($, clock)
+  await setup($, on)
+  await frong($, 'on')
   const ui: any = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await ui.pointer({ type: 'enter', x: 20, y: 1, in: 'play' })
   await ui.advance(150)
@@ -203,9 +224,8 @@ test('on the game\'s own clock the ball flies, Claude\'s paddle plays, and a poi
   await again.unmount()
 })
 
-test('the game ends when the pointer is gone: 2 s after it left, or 10 s parked; then the show again; a moving pointer holds it', async ($, on) => {
-  const clock = await setup($, on)
-  await working($, clock)
+test('with no match on the game ends when the pointer is gone: 2 s after it left, or 10 s parked; then the show again; a moving pointer holds it', async ($, on) => {
+  await setup($, on)
   await frong($, 'on')
   for (const surface of SURFACES) {
     const ui: any = await $.ui.mount({ ...BAND, surface })

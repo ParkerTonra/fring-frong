@@ -8,8 +8,8 @@
 import type { CoreEngineInterface, RenderElement } from 'claude-code'
 
 import { bumpReels, game, readReels, readScore, readShown, refreshAgents, sessionScore, working, writeShown } from './game'
-import { encodeTriplets } from './pong'
-import { COLUMNS, FROG_COLUMNS, ROWS, type Reel, course, frame, layFans, reel, setWorking, step, visible, withScore } from './show'
+import { Canvas, encodeTriplets } from './pong'
+import { COLUMNS, FROG_COLUMNS, ROWS, type Reel, course, frame, layFans, rallying, reel, setWorking, step, visible, withScore } from './show'
 import { playClient, playMode, playing } from './playmode'
 import { type Feed, showRuns } from './rally'
 import { HEIGHT_PX, WIDTH_PX, svgFlipbook } from './svg'
@@ -55,10 +55,16 @@ export async function matchTick($: $): Promise<void> {
   }
 }
 
-/** The match's picture at a time, for the band as a Client (it has no meter: a game's table is the plain one). */
+/**
+ * The match's picture at a time, for the band as a Client, and whether it is a plain rally (then the band plays it as
+ * the game); under the game's ball the plain table with Claude's fans on it (this stage has no meter).
+ */
 export function matchFeed(now: number): Feed {
   const f = frame(game.st, now)
-  return { show: showRuns(f.left, layFans(withScore(f.table, game.score), f.crowd), f.right), under: null }
+  const rally = rallying(game.st, now)
+  const plain = new Canvas(COLUMNS, ROWS)
+  plain.table()
+  return { show: showRuns(f.left, layFans(withScore(f.table, game.score), f.crowd), f.right), under: rally && f.crowd ? layFans(plain.cells(), f.crowd) : null, rally }
 }
 
 export async function matchStart($: $): Promise<void> {

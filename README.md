@@ -33,26 +33,26 @@ the work is done, the band goes away (between turns it takes no room at all).
 
 ## Play it yourself
 
-In the terminal the band is a game as well as a show. Bring the mouse over it and leave it there a moment (a third of
-a second; just crossing the band starts nothing): the frogs' show gives way to a ping pong game that is yours. The
-brown paddle in front of the right frog, two big pixels tall, follows the mouse up and down. Claude's frog on the
-left has a paddle of its own and plays by itself, a little late and a little off, so it can be beaten. Where the ball
-meets your paddle bends its flight, and it speeds up a little with each hit. A miss is a point to the other frog (the
-numbers by the frogs), and the next serve goes to whoever lost it.
+The frogs' match is a game you can join. While Claude works, the band plays it in the terminal: both frogs have a brown
+paddle, two big pixels tall, and rally by themselves. Take the right frog's paddle whenever you like: bring the mouse
+over the band and leave it there a moment (a third of a second; just crossing the band takes nothing), and the paddle
+follows the mouse up and down. Claude's frog on the left keeps playing by itself, a little late and a little off, so it
+can be beaten. Where the ball meets your paddle bends its flight, and it speeds up a little with each hit. A miss is a
+point to the other frog (the numbers by the frogs), and the next serve goes to whoever lost it. Only the points you play
+count.
 
 The band is only three rows tall, so the pointer may overshoot it: your paddle waits at the edge it left by and the
-game plays on. When the pointer has been off the band for 2 seconds, or has sat still on it for 10, the game is over
-and the band is the frogs' show again, the play score kept for the next game. While Claude works the show still says
-so: the frogs rally on their own as ever, and a game can start over that match too. With /frong on the band stays
-above the prompt between turns as well, so a game can start any time.
+game plays on. When the pointer has been off the band for 2 seconds, or has sat still on it for 10, your frog takes
+its paddle back and plays on by itself. With no match on (no turn running) the band shows the frogs as ever, and
+bringing the mouse over it starts a game all the same, which lasts until you leave.
 
 `/frong` picks how the band treats the mouse: `/frong off` leaves it alone (the band as it always was), `/frong on`
 makes the band a game on the desktop app too (which otherwise keeps its own drawn band) and keeps it on screen
 between turns; `/frong` alone turns it off, or on again from off. The play score is kept for the session, apart from
-the turn score. During a game the reactions (the bonk, the sleep, the yawns, the bean and the fly) and Claude's fans
-are not drawn. The game needs a surface that draws a `Client`; if it fails to run on one, the band turns the game off
-there and the normal band comes back. Whether a plain mouse move (no button held) reaches the band depends on the
-terminal.
+the turn score. While the match is a game, the frogs' reactions (the bonk, the bean, the shrug) still show when they
+happen, and Claude's fans sit on the table; while you hold the paddle the reactions wait. The game needs a surface that
+draws a `Client`; if it fails to run on one, the band turns the game off there and the normal band comes back. Whether
+a plain mouse move (no button held) reaches the band depends on the terminal.
 
 ## How the desktop app draws it
 

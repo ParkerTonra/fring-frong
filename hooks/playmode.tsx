@@ -32,7 +32,7 @@ export async function playing($: $, e: any): Promise<boolean> {
 
 // The props last handed to each drawing's Client, so an ask that would change nothing is answered with nothing.
 const sent = new Map<string, string>()
-const propsOf = (feed: Feed) => ({ score: game.play, seed: game.st.seed & 0xffff, show: feed.show, under: feed.under, ...(failOnPurpose ? { fail: true } : {}) })
+const propsOf = (feed: Feed) => ({ score: game.play, seed: game.st.seed & 0xffff, show: feed.show, under: feed.under, rally: feed.rally, ...(failOnPurpose ? { fail: true } : {}) })
 function remember(requestId: unknown, props: unknown): boolean {
   const id = String(requestId)
   const text = JSON.stringify(props)
