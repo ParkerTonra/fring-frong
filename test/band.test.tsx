@@ -29,7 +29,8 @@ const has = (cells: Cells, code: number) => cells.some((c) => c[0] === code)
 // Everything beneath the plugin answered as an engine would, a mocked clock, and a session started.
 // The session's id, as $.session.id() answers it (a /clear moves it on).
 const session = { id: 's1' }
-async function setup($: any, on: any): Promise<MockClock> {
+// The band tests read the stage's Rasters, which is /frong off; `play` 'auto' leaves the default (the game on the terminal) on.
+async function setup($: any, on: any, play: 'off' | 'auto' = 'off'): Promise<MockClock> {
   const clock = mock.clock(on, { now: 10_000 })
   session.id = 's1'
   on('session.id', () => ({ value: session.id }))
@@ -44,7 +45,9 @@ async function setup($: any, on: any): Promise<MockClock> {
     const { Text } = $.ui.resolve(e)
     return <Text>engine</Text>
   })
+  on('command.register', (_: unknown, e: any) => ({ value: { command: e.name } }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  if (play === 'off') await $.command.run({ command: 'frong', args: 'off' } as any)
   return clock
 }
 

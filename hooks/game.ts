@@ -4,7 +4,7 @@
 import { atom, read, update } from 'claude-code'
 import type { CoreEngineInterface } from 'claude-code'
 
-import type { Score } from '../types'
+import type { PlayMode, Score } from '../types'
 import { type Show, initial, syncFans } from './show'
 
 type $ = CoreEngineInterface
@@ -20,8 +20,9 @@ const isShown = atom({ plugin: 'fring-frong', key: 'isShown' } as const, false)
 // but not past its session: it carries the session's id, and a score of another session (a /clear, a resume) is 0:0.
 // It is kept by frog (left, right), so one stored before the right frog became the user keeps each frog's number.
 const scoreAtom = atom({ plugin: 'fring-frong', key: 'score' } as const, { left: 0, right: 0 })
-/** Play mode (/frong): the band is a game the person plays. Off by default. */
-const playAtom = atom({ plugin: 'fring-frong', key: 'play' } as const, false)
+/** /frong: whether the band is a game the person plays with the mouse. `auto` (nobody said): on the terminal, yes. */
+const playAtom = atom({ plugin: 'fring-frong', key: 'frong' } as const, 'auto')
+export type { PlayMode }
 // Bumped to redraw the desktop band with a new reel.
 const reels = atom({ plugin: 'fring-frong', key: 'reels' } as const, 0)
 
@@ -35,10 +36,11 @@ export async function writeShown($: $, v: boolean): Promise<void> {
 export function readScore($: $): Promise<Score> {
   return read($, scoreAtom)
 }
-export function readPlay($: $): Promise<boolean> {
-  return read($, playAtom)
+export async function readPlay($: $): Promise<PlayMode> {
+  const v = await read($, playAtom)
+  return v === 'on' || v === 'off' ? v : 'auto'
 }
-export async function writePlay($: $, v: boolean): Promise<void> {
+export async function writePlay($: $, v: PlayMode): Promise<void> {
   await update($, playAtom, () => v)
 }
 export function readReels($: $): Promise<number> {

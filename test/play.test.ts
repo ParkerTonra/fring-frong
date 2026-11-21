@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { DEFAULT_COLOR } from '../hooks/pong'
+import { type Cell, Canvas, DEFAULT_COLOR } from '../hooks/pong'
 import {
   LEFT_PADDLE_AT,
   P,
@@ -14,16 +14,22 @@ import {
   advance,
   back,
   follow,
+  gone,
   leave,
+  newBand,
   newRally,
   playCells,
   playLook,
+  pointer,
+  restRuns,
   runs,
-  selfPlay,
+  showRuns,
+  tick,
 } from '../hooks/rally'
-import { COLUMNS, FROG_COLUMNS, ROWS, T } from '../hooks/show'
+import { COLUMNS, FROG_COLUMNS, ROWS, T, frogCells } from '../hooks/show'
 
-// Play mode's game, pure: the user's paddle (by the right frog) follows the pointer, Claude's (by the left) plays itself.
+// The band's game, pure: the user's paddle (by the right frog) follows the pointer, Claude's (by the left) plays itself.
+// The band is a game only while a pointer is on it (Band); otherwise it is the show.
 
 /** The game `ms` on, a frame (40 ms) at a time as the surface runs it, with every event on the way. */
 const run = (r: Rally, ms: number) => {
@@ -174,7 +180,7 @@ test('the pointer overshooting the band does not stop the game: the paddle waits
   const r = leave(flying({ x: 20, y: 5, vx: 20, vy: 0 }), ROWS) // off the bottom, chasing a low ball
   expect(r.you).toBe(PADDLE_MAX)
   expect(r.away).toBe(0)
-  expect(selfPlay(r)).toBe(false)
+  expect(gone(r)).toBe(false)
   expect(leave(flying({}), -1).you).toBe(0) // off the top
   expect(leave(follow(flying({}), 1), 1).you).toBe(2) // off a side, or a surface that says the last row: it stays
   expect(leave(follow(flying({}), 1)).you).toBe(2)
@@ -189,81 +195,155 @@ test('the pointer overshooting the band does not stop the game: the paddle waits
   // back within the wait, by a move or by crossing the edge: the paddle is the user's, and the wait starts over
   const waited = run(r, P.awayWait - 200).rally
   expect(waited.you).toBe(PADDLE_MAX)
-  expect(selfPlay(waited)).toBe(false)
+  expect(gone(waited)).toBe(false)
   for (const again of [follow(waited, 1), back(waited)]) {
     expect(again.away).toBe(null)
-    expect(selfPlay(run(again, P.awayWait).rally)).toBe(false)
+    expect(gone(run(again, P.awayWait).rally)).toBe(false)
     expect(leave(again, ROWS).away).toBe(0)
   }
   expect(back(flying({}))).toEqual(flying({})) // nothing to undo
 })
 
-test('a pointer that stays off the band hands the paddle to the user\'s frog: it plays by itself, and its points do not count', () => {
-  // the ball resting, the pointer gone off the top: the paddle waits there, then the frog takes it home to the middle
+test('a pointer that stays off the band for P.awayWait has left the game: the paddle waits where it left, then the game is gone', () => {
   const left = leave(flying({ x: 24, y: 5, vx: 0, vy: 0 }), -1)
+  expect(gone(left)).toBe(false)
   const waiting = run(left, P.awayWait - 40).rally
-  expect(waiting.you).toBe(0)
-  expect(selfPlay(waiting)).toBe(false)
-  let r = run(waiting, 80).rally
-  expect(selfPlay(r)).toBe(true)
-  expect(r.you).toBeGreaterThan(0) // it moves at once,
-  expect(r.you).toBeLessThan(1) // a step at a time
-  r = run(r, 500).rally
-  expect(r.you).toBe(PADDLE_MAX / 2)
-  // a low ball coming at it: the frog goes down for it and hits it back, as Claude's does
-  const o = run({ ...r, x: 20, y: 10, vx: 20, aimErr: 0 }, 1600)
-  expect(o.events).toEqual([{ kind: 'hit', side: 'right' }])
-  expect(o.rally.vx).toBeLessThan(0)
-  // a miss either way is a point for the frogs' fun: the winner hops, the next serve comes, the score stays
-  const stuck = { away: P.awayWait, youAim: PADDLE_MAX, youLookIn: 10_000 }
-  const miss = run(flying({ x: 40, y: 1, vx: 30, vy: 0, you: PADDLE_MAX, ...stuck }), 440)
-  expect(miss.events).toEqual([{ kind: 'point', side: 'left' }])
-  expect(miss.rally.score).toEqual({ claude: 0, you: 0 })
-  expect(playLook(miss.rally, 'left')).toEqual({ pose: 'up', hop: true })
-  expect(run(miss.rally, P.pointWait + 40).rally.vx).toBeGreaterThan(0)
-  const won = run(flying({ x: 6, y: 10, vx: -40, vy: 0, claude: 0, aim: 0, lookIn: 10_000, ...stuck }), 400)
-  expect(won.events).toEqual([{ kind: 'point', side: 'right' }])
-  expect(won.rally.score).toEqual({ claude: 0, you: 0 })
-  // the pointer back, by a move or by crossing the edge: the paddle is the user's at once and stays where they put it
-  const coming = { ...r, x: 10, y: 10, vx: 20, aimErr: 0 }
-  const moved = follow(coming, 0)
-  expect(moved.you).toBe(0)
-  expect(run(moved, 1000).rally.you).toBe(0)
-  const crossed = back(coming)
-  expect(crossed.away).toBe(null)
-  expect(run(crossed, 1000).rally.you).toBe(coming.you)
-  // and their points count again
-  expect(run(follow(flying({ x: 40, y: 1, vx: 30, vy: 0, ...stuck }), 2), 440).rally.score).toEqual({ claude: 1, you: 0 })
+  expect(waiting.you).toBe(0) // it waited at the edge it left by
+  expect(gone(waiting)).toBe(false)
+  const out = run(waiting, 80).rally
+  expect(gone(out)).toBe(true)
+  expect(out.you).toBe(0) // and does not play on by itself
+  // the pointer back in time, by a move or by crossing the edge: the paddle is the user's, the wait starts over
+  for (const again of [follow(waiting, 0), back(waiting)]) {
+    expect(again.away).toBe(null)
+    expect(gone(run(again, 5000).rally)).toBe(false)
+  }
+  // points always count in a game
+  const miss = run(flying({ x: 40, y: 1, vx: 30, vy: 0, you: PADDLE_MAX }), 440)
+  expect(miss.rally.score).toEqual({ claude: 1, you: 0 })
 })
 
-test('a new game starts with both frogs playing by themselves: they rally, and the score waits for a player', () => {
-  let hits = { left: 0, right: 0 }
-  let points = 0
-  for (let seed = 1; seed < 8; seed++) {
-    let r = newRally(seed)
-    expect(selfPlay(r)).toBe(true)
-    const yous = new Set<number>()
-    for (let t = 0; t < 60_000; t += 40) {
-      const o = advance(r, 40)
-      r = o.rally
-      yous.add(Math.round(r.you))
-      for (const e of o.events) {
-        if (e.kind === 'hit') hits[e.side as 'left' | 'right']++
-        else points++
-      }
+test("a frog's number is laid over the table wherever the ball is not, a stage's picture under the ball or not", () => {
+  const under: Cell[] = Array.from({ length: COLUMNS * ROWS }, () => [0x2588, 0x123456, 0x654321])
+  const cell = (cells: Cell[], row: number, col: number) => cells[row * PLAY_COLUMNS + TABLE_AT + col]!
+  const r = { ...flying({ x: 30, y: 5, vx: 0.001, vy: 0 }), score: { claude: 3, you: 12 } }
+  const cells = playCells(r, under)
+  // the picture shows through the table's dots, the numbers sit on top of it
+  expect(cell(cells, 1, 10)[0]).toBe(0x2588)
+  expect(String.fromCodePoint(cell(cells, 0, 0)[0])).toBe('3')
+  expect(String.fromCodePoint(cell(cells, 0, COLUMNS - 2)[0]) + String.fromCodePoint(cell(cells, 0, COLUMNS - 1)[0])).toBe('12')
+  // a ball in the corner is not hidden by the number
+  const ball = playCells({ ...r, x: 0, y: 0 }, under)
+  expect(String.fromCodePoint(cell(ball, 0, 0)[0])).not.toBe('3')
+  // with no picture under it the table is the plain dotted one
+  expect(playCells(r, null)).toEqual(playCells(r))
+})
+
+const textOf = (rows: ReturnType<typeof runs>) => rows.map((row) => row.map((x) => x.text).join(''))
+const SEEN = { type: 'move', y: 1 }
+/** The band `ms` on, a frame (40 ms) at a time as the surface runs it (one step covers at most a second). */
+const after = (b: ReturnType<typeof newBand>, ms: number) => {
+  for (let t = 0; t < ms; t += 40) b = tick(b, Math.min(40, ms - t))
+  return b
+}
+
+test('the show laid out as the band is: 42 columns, a blank column where each paddle goes', () => {
+  const c = new Canvas(COLUMNS, ROWS)
+  c.table()
+  for (const rows of [restRuns(), showRuns(frogCells({ pose: 'down' }, 'left'), c.cells(), frogCells({ pose: 'down' }, 'right'))]) {
+    const lines = textOf(rows)
+    expect(lines.length).toBe(PLAY_ROWS)
+    for (const line of lines) {
+      const chars = [...line]
+      expect(chars.length).toBe(PLAY_COLUMNS)
+      expect(chars[LEFT_PADDLE_AT]).toBe(' ')
+      expect(chars[RIGHT_PADDLE_AT]).toBe(' ')
     }
-    expect(yous.size).toBeGreaterThan(2) // the user's paddle moved by itself
-    expect(r.score).toEqual({ claude: 0, you: 0 })
-    expect(selfPlay(r)).toBe(true)
   }
-  expect(hits.left).toBeGreaterThan(20)
-  expect(hits.right).toBeGreaterThan(20)
-  expect(points).toBeGreaterThan(0) // they miss now and then, and it costs nothing
-  // a carried score stays through it too, and counts on from there once a player parks the paddle
-  let r = run(newRally(3, { claude: 2, you: 5 }), 20_000).rally
-  expect(r.score).toEqual({ claude: 2, you: 5 })
-  r = run(follow(r, 0), 60_000).rally
-  expect(r.score.claude + r.score.you).toBeGreaterThan(7)
+})
+
+test('a band at rest is the same band: no pointer, no game, nothing changes', () => {
+  const b = newBand()
+  expect(tick(b, 1000)).toBe(b)
+  expect(tick(b, 60_000)).toBe(b)
+  expect(pointer(b, { type: 'leave', y: 1 })).toBe(b)
+})
+
+test('a pointer crossing the band starts no game; one that stays P.joinWait does', () => {
+  // in and out again before the wait
+  let b = pointer(newBand(), { type: 'enter', y: 1 })
+  b = tick(b, P.joinWait - 100)
+  expect(b.r).toBe(null)
+  b = pointer(b, { type: 'leave', y: 1 })
+  b = tick(b, 1000)
+  expect(b.r).toBe(null)
+  expect(b.over).toBe(false)
+  // staying: the wait counts from the first event over the band, moves do not restart it
+  b = pointer(newBand(), { type: 'enter', y: 1 })
+  b = tick(b, 200)
+  b = pointer(b, { type: 'move', y: 2 })
+  b = tick(b, 99)
+  expect(b.r).toBe(null)
+  b = tick(b, 2)
+  expect(b.r).not.toBe(null)
+  expect(b.games).toBe(1)
+  expect(b.r!.you).toBe(PADDLE_MAX) // the paddle starts where the pointer is (row 2)
+  expect(b.r!.away).toBe(null)
+})
+
+test('a game ends P.awayWait after the pointer leaves, back to the show with the score kept', () => {
+  let b = pointer(newBand(1, { claude: 2, you: 5 }), SEEN)
+  b = tick(b, P.joinWait + 10)
+  expect(b.r).not.toBe(null)
+  b = pointer(b, { type: 'leave', y: -1 })
+  b = after(b, P.awayWait - 100)
+  expect(b.r).not.toBe(null) // still a game, the paddle waits at the top
+  expect(b.r!.you).toBe(0)
+  // back in time: the game goes on
+  const back = pointer(b, { type: 'enter', y: 1 })
+  expect(after(back, P.awayWait).r).not.toBe(null)
+  // not back: the show again, the score kept
+  const ended = after(b, 200)
+  expect(ended.r).toBe(null)
+  expect(ended.over).toBe(false)
+  expect(ended.score.claude + ended.score.you).toBeGreaterThanOrEqual(7)
+  expect(ended.score.claude).toBeGreaterThanOrEqual(2)
+  expect(ended.score.you).toBeGreaterThanOrEqual(5)
+})
+
+test('a pointer parked on the band counts as gone after P.stillWait, then P.awayWait; a move keeps it', () => {
+  let b = tick(pointer(newBand(), SEEN), P.joinWait + 10)
+  expect(b.r).not.toBe(null)
+  const frames = (n: number) => {
+    for (let i = 0; i < n; i++) b = tick(b, 40)
+  }
+  frames(Math.floor(P.stillWait / 40) - 2)
+  expect(b.r!.away).toBe(null)
+  frames(4)
+  expect(b.r).not.toBe(null)
+  expect(b.r!.away).not.toBe(null) // it has left, the wait runs
+  frames(Math.ceil(P.awayWait / 40) + 1)
+  expect(b.r).toBe(null)
+  // a pointer that keeps moving holds the game as long as it likes
+  b = tick(pointer(newBand(), SEEN), P.joinWait + 10)
+  for (let i = 0; i < 40; i++) {
+    b = pointer(b, { type: 'move', y: i % 3 })
+    for (let k = 0; k < 125; k++) b = tick(b, 40) // 5 s a round
+  }
+  expect(b.r).not.toBe(null)
+  expect(b.r!.away).toBe(null)
+})
+
+test('a new game is a new game: its own seed, and the score carries in', () => {
+  let b = tick(pointer(newBand(4, { claude: 1, you: 1 }), SEEN), P.joinWait + 10)
+  const first = b.r!
+  expect(first.score).toEqual({ claude: 1, you: 1 })
+  b = after(pointer(b, { type: 'leave', y: -1 }), P.awayWait + 40)
+  expect(b.r).toBe(null)
+  b = tick(pointer(b, SEEN), P.joinWait + 10)
+  expect(b.games).toBe(2)
+  expect(b.r!.seed).not.toBe(first.seed)
+  expect(b.r!.score.claude).toBeGreaterThanOrEqual(1)
 })
 
 test('a hop lasts as long as the watch mode\'s', () => {

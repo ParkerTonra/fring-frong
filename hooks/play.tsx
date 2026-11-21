@@ -1,43 +1,52 @@
-// Play mode's surface module: the band's frogs, paddles, table and ball as a game the person plays with the mouse.
-// It runs on the drawing thread (a Client, see playmode.tsx), so the paddle answers the pointer with no round trip to
-// the hooks: the game (rally.ts) steps on the surface's own frame clock and never stops (with the pointer away both
-// frogs play by themselves; the pointer over the band takes the right frog's paddle). Each point that counts is
-// posted to the hooks, which keep the session's play score and hand it back as props when the band is drawn again.
+// The band's surface module: the frogs' show until the pointer comes over the band, then the ping pong the person plays
+// with the mouse (rally.ts has both, pure). It runs on the drawing thread (a Client, see playmode.tsx), so the paddle
+// answers the pointer with no round trip to the hooks. The show's picture and the meter under a game's ball are the
+// hooks': the band asks for them a few times a second (a post), and the answer comes back as its next props. The same
+// post carries the play score, which the hooks keep for the session and hand back when the band is drawn again.
 
 import type { ClientModule } from 'claude-code'
 
-import { type PlayScore, type Rally, PLAY_COLUMNS, advance, back, follow, leave, newRally, playCells, runs } from './rally'
+import type { Cell } from './pong'
+import { type Band, type PlayScore, type Run, PLAY_COLUMNS, newBand, playCells, pointer, restRuns, runs, tick } from './rally'
 
-/** What the hooks hand in: the session's play score so far, and a seed. */
-export type PlayProps = { score?: PlayScore; seed?: number; fail?: boolean }
-type State = { r: Rally }
+/** What the hooks hand in: the session's play score so far, a seed, the show's picture and what lies under a game's ball. */
+export type PlayProps = { score?: PlayScore; seed?: number; fail?: boolean; show?: Run[][]; under?: Cell[] | null }
+type State = { b: Band }
 
 /** The game's frame time, ms. */
 export const PLAY_FRAME_MS = 40
+/** How often the band asks the hooks for the picture, ms. */
+export const FEED_MS = 80
 
 const PlayBand: ClientModule<any, State> = (props, surface) => {
   const p = (props ?? {}) as PlayProps
   if (p.fail) throw new Error('the game fails on purpose (FRING_FRONG_PLAY_FAULT)')
   if (surface.state === undefined) {
-    const first: State = { r: newRally(p.seed ?? 1, p.score) }
+    const first: State = { b: newBand(p.seed ?? 1, p.score) }
+    let asked = FEED_MS
     surface.every(PLAY_FRAME_MS, () => {
       const cur = surface.state ?? first
-      const { rally, events } = advance(cur.r, PLAY_FRAME_MS)
-      if (events.some((e) => e.kind === 'point') && (rally.score.you !== cur.r.score.you || rally.score.claude !== cur.r.score.claude)) surface.post({ score: rally.score })
-      surface.setState({ r: rally })
+      const b = tick(cur.b, PLAY_FRAME_MS)
+      asked += PLAY_FRAME_MS
+      if (asked >= FEED_MS) {
+        asked = 0
+        surface.post({ ask: true, score: b.score })
+      }
+      if (b !== cur.b) surface.setState({ b })
     })
     surface.onPointer((e) => {
       const cur = surface.state ?? first
-      const r = e.type === 'leave' ? leave(cur.r, e.y) : e.type === 'enter' ? back(cur.r) : follow(cur.r, e.y, e.fine?.y)
-      if (r !== cur.r) surface.setState({ r })
+      const b = pointer(cur.b, e)
+      if (b !== cur.b) surface.setState({ b })
     })
     surface.setState(first)
   }
-  const r = (surface.state ?? { r: newRally(p.seed ?? 1, p.score) }).r
+  const b = (surface.state ?? { b: newBand(p.seed ?? 1, p.score) }).b
+  const rows = b.r ? runs(playCells(b.r, Array.isArray(p.under) ? p.under : null)) : Array.isArray(p.show) ? p.show : restRuns()
   const { Box, Text } = surface.elements
   return (
     <Box flexDirection="column" width={PLAY_COLUMNS}>
-      {runs(playCells(r)).map((row, i) => (
+      {rows.map((row, i) => (
         <Text key={'row' + i} wrap="clip">
           {row.map((run) => (
             <Text color={run.color ?? undefined} backgroundColor={run.bg ?? undefined}>

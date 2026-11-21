@@ -18,7 +18,7 @@ import {
   turnStart,
 } from './show'
 import { registerPlay, registerPlayCommand } from './playmode'
-import { EAGER, stageRender, stageStart, stageTick } from './stage'
+import { EAGER, stageFeed, stageRender, stageStart, stageTick } from './stage'
 
 // Fring Frong: while Claude works (a turn, or a subagent running), two frogs play ping pong on a band above the prompt,
 // and react to what the session does (see README.md, "What the frogs do"). This module feeds the game (game.ts) the
@@ -158,7 +158,7 @@ export const register: Register = (on) => {
     return next(e)
   })
 
-  registerPlay(on)
+  registerPlay(on, stageFeed)
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => stageRender($, e, next))
 }

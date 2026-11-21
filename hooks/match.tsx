@@ -2,13 +2,16 @@
 // the prompt, and the band goes when the match does. The terminal gets three Rasters, repainted by $.ui.blit on every
 // tick. The desktop app has no Raster and no blit, so it gets one Svg flipbook (svg.ts) of the frames show.ts works out
 // ahead (reel): the app plays it with SMIL, and the band redraws only when the show changes course or the reel runs out.
+// Unless /frong is off, the terminal's band is a Client instead (playmode.tsx): the same picture, and a game when the
+// pointer comes over it; after /frong on it is there all the time, on the desktop app too.
 
 import type { CoreEngineInterface, RenderElement } from 'claude-code'
 
 import { bumpReels, game, readReels, readScore, readShown, refreshAgents, sessionScore, working, writeShown } from './game'
 import { encodeTriplets } from './pong'
 import { COLUMNS, FROG_COLUMNS, ROWS, type Reel, course, frame, layFans, reel, setWorking, step, visible, withScore } from './show'
-import { playClient, playing } from './playmode'
+import { playClient, playMode, playing } from './playmode'
+import { type Feed, showRuns } from './rally'
 import { HEIGHT_PX, WIDTH_PX, svgFlipbook } from './svg'
 
 type $ = CoreEngineInterface
@@ -52,6 +55,12 @@ export async function matchTick($: $): Promise<void> {
   }
 }
 
+/** The match's picture at a time, for the band as a Client (it has no meter: a game's table is the plain one). */
+export function matchFeed(now: number): Feed {
+  const f = frame(game.st, now)
+  return { show: showRuns(f.left, layFans(withScore(f.table, game.score), f.crowd), f.right), under: null }
+}
+
 export async function matchStart($: $): Promise<void> {
   await writeShown($, false) // a reload mid-turn starts from rest; the next turn starts the match
   $.clock.every(FRAME_MS, () => void matchTick($))
@@ -61,17 +70,17 @@ export async function matchStart($: $): Promise<void> {
 export async function matchRender($: $, e: any, next: (e: any) => any): Promise<RenderElement> {
   await readScore($) // redraws when the score moves
   await sessionScore($, false).catch(() => game.score) // a render never writes: the next turn's point stores it
-  if (await playing($, e)) {
-    // play mode: the band is always there, and its frogs and table are the game the person plays
+  const now = await $.clock.now()
+  // The atom makes the band redraw when it comes and goes; the clock decides, so a late tick shows nothing stale.
+  const shown = (await readShown($)) && visible(game.st, now)
+  if ((await playing($, e)) && (shown || (await playMode($)) === 'on')) {
+    // the band as a Client: the match's picture, and a game when the pointer comes (after /frong on, all the time)
     bandId = null
     desk = null
     if (e.props.hasSurvey) return next(e)
     const { Box } = $.ui.resolve(e)
-    return <Box flexDirection="row" alignItems="center">{playClient($, e)}</Box>
+    return <Box flexDirection="row" alignItems="center">{playClient($, e, matchFeed(now))}</Box>
   }
-  const now = await $.clock.now()
-  // The atom makes the band redraw when it comes and goes; the clock decides, so a late tick shows nothing stale.
-  const shown = (await readShown($)) && visible(game.st, now)
   if (e.surface === 'desktop') {
     await readReels($)
     if (!shown || e.props.hasSurvey) {
