@@ -131,6 +131,56 @@ test('on the game\'s own clock the ball flies, Claude\'s paddle plays, and a poi
   await again.unmount()
 })
 
+test('the game never stops: past the band\'s edge the paddle waits 2 s, then the frog plays by itself, and the pointer takes the paddle back', async ($, on) => {
+  await setup($, on)
+  await frong($)
+  for (const surface of SURFACES) {
+    const ui: any = await $.ui.mount({ ...BAND, surface })
+    const tableOf = (g: [string, string | undefined][][]) => g.map((row) => row.slice(TABLE_AT, TABLE_AT + COLUMNS).map(([ch]) => ch).join('')).join('\n')
+    const scoreOf = (g: [string, string | undefined][][]) => g[0]![TABLE_AT]![0] + g[0]![TABLE_AT + COLUMNS - 1]![0]
+    /** The band over `ms`, looked at 4 times a second: the tables and the user's paddles seen, and whether the score moved. */
+    const watch = async (ms: number) => {
+      const tables = new Set<string>()
+      const paddles = new Set<string>()
+      const scores = new Set<string>()
+      for (let t = 0; t < ms; t += 250) {
+        await ui.advance(250)
+        const g = await grid(ui)
+        tables.add(tableOf(g))
+        paddles.add(paddle(g, RIGHT_PADDLE_AT))
+        if (/^\d\d$/.test(scoreOf(g))) scores.add(scoreOf(g)) // (the ball may fly over a corner)
+      }
+      return { tables, paddles, counted: scores.size > 1 }
+    }
+    await ui.pointer({ type: 'move', x: 20, y: 2, in: 'play' })
+    await ui.pointer({ type: 'leave', x: 20, y: 3, in: 'play' }) // past the bottom edge
+    expect(paddle(await grid(ui), RIGHT_PADDLE_AT)).toBe('..█') // the paddle waits at the bottom
+    const waiting = await watch(1750)
+    expect([...waiting.paddles]).toEqual(['..█'])
+    expect(waiting.tables.size).toBeGreaterThan(1) // the serve came: the game is on
+    // the pointer stays away: the user's frog plays by itself, the ball keeps flying, and nothing is counted
+    const alone = await watch(20_000)
+    expect(alone.paddles.size).toBeGreaterThan(1)
+    expect(alone.tables.size).toBeGreaterThan(20)
+    expect(alone.counted).toBe(false)
+    // a move takes the paddle, and it stays where the pointer is while the game goes on
+    await ui.pointer({ type: 'move', x: 20, y: 0, in: 'play' })
+    expect(paddle(await grid(ui), RIGHT_PADDLE_AT)).toBe('█..')
+    const mine = await watch(2000)
+    expect([...mine.paddles]).toEqual(['█..'])
+    expect(mine.tables.size).toBeGreaterThan(3)
+    // away again, then back across the edge without a move: the paddle is the user's from where the frog left it
+    await ui.pointer({ type: 'leave', x: 20, y: -1, in: 'play' })
+    await watch(4000)
+    await ui.pointer({ type: 'enter', x: 20, y: 1, in: 'play' })
+    const held = paddle(await grid(ui), RIGHT_PADDLE_AT)
+    const back = await watch(2000)
+    expect([...back.paddles]).toEqual([held])
+    expect(back.tables.size).toBeGreaterThan(3)
+    await ui.unmount()
+  }
+})
+
 test('the play score is its own: a turn\'s point does not move it, and play off brings the watch band back as it was', async ($, on) => {
   const clock = await setup($, on)
   await frong($)

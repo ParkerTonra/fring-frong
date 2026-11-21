@@ -1,5 +1,5 @@
-// Play mode's game, pure: the user's paddle by the right frog follows the pointer, Claude's by the left frog plays by
-// itself, and a ball flies between them over the band's own table. No $, no clock: every call is handed the time
+// Play mode's game, pure: the user's paddle by the right frog follows the pointer while it is over the band (with the
+// pointer away that frog plays by itself too, and the game never stops), Claude's by the left frog plays by itself, and a ball flies between them over the band's own table. No $, no clock: every call is handed the time
 // that passed. The surface module (play.tsx) runs it on the drawing thread and draws playCells() as Text runs.
 
 import { type Cell, Canvas, DEFAULT_COLOR, TABLE } from './pong'
@@ -39,6 +39,7 @@ export const P = {
   aiSpeed: 6, // pixels a second
   aiLook: 160, // how often Claude looks at the ball again (its lag)
   aiError: 1.6, // how far off Claude may aim, in pixels
+  awayWait: 2000, // how long the user's paddle waits where the pointer left the band, before their frog plays by itself
   step: 20, // the longest physics step
 } as const
 
@@ -59,7 +60,9 @@ export type Rally = {
   serveTo: Side
   hit: { side: Side; ago: number } | null // the frog whose paddle hit last, and how long ago
   point: { side: Side; ago: number } | null // the frog that scored last
-  paused: boolean // the pointer left the band
+  away: number | null // ms since the pointer left the band, up to P.awayWait; null while it is over the band
+  youAim: number // where the user's frog means to put its paddle while it plays by itself
+  youLookIn: number // ms until it looks again
   seed: number
 }
 
@@ -75,7 +78,10 @@ function rand(r: Rally): number {
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
 const MID_TOP = PADDLE_MAX / 2
 
-/** A new game: the ball in the middle, served to the user first. A score carried in (the session's) is kept. */
+/**
+ * A new game: the ball in the middle, served to the user first, both frogs playing by themselves until the pointer
+ * comes over the band. A score carried in (the session's) is kept.
+ */
 export function newRally(seed = 1, score: PlayScore = { claude: 0, you: 0 }): Rally {
   return {
     x: FIELD_W / 2 - 1,
@@ -92,7 +98,9 @@ export function newRally(seed = 1, score: PlayScore = { claude: 0, you: 0 }): Ra
     serveTo: USER,
     hit: null,
     point: null,
-    paused: false,
+    away: P.awayWait, // nobody at the mouse yet: both frogs play by themselves
+    youAim: MID_TOP,
+    youLookIn: 0,
     seed: (Math.imul(seed | 0, 0x9e3779b1) ^ 0x85ebca6b) >>> 0 || 1,
   }
 }
@@ -104,11 +112,25 @@ export function newRally(seed = 1, score: PlayScore = { claude: 0, you: 0 }): Ra
 export function follow(r: Rally, row: number, fineRow?: number): Rally {
   const top = fineRow !== undefined && Number.isFinite(fineRow) ? Math.round(fineRow * 2 - PADDLE_PX / 2) : Math.round(row) * 2
   const you = clamp(top, 0, PADDLE_MAX)
-  return you === r.you && !r.paused ? r : { ...r, you, paused: false }
+  return you === r.you && r.away === null ? r : { ...r, you, away: null }
 }
 
-/** The pointer left the band: the game waits; any move over it again goes on. */
-export const pause = (r: Rally): Rally => (r.paused ? r : { ...r, paused: true })
+/**
+ * The pointer left the band (`row`: the row it is on now, where the surface says; above the band is negative). The
+ * band is three rows tall, so chasing a high or low ball overshoots it all the time: the paddle stays at the edge it
+ * left by and the game plays on. A pointer that stays away for P.awayWait hands the paddle to the user's frog, which
+ * then plays by itself (advance); the game never stops.
+ */
+export function leave(r: Rally, row?: number): Rally {
+  const you = row === undefined || !Number.isFinite(row) ? r.you : row < 0 ? 0 : row >= ROWS ? PADDLE_MAX : r.you
+  return you === r.you && r.away !== null ? r : { ...r, you, away: r.away ?? 0 }
+}
+
+/** The pointer is over the band again: the paddle is the user's from where it stands. */
+export const back = (r: Rally): Rally => (r.away !== null ? { ...r, away: null } : r)
+
+/** The user's frog plays by itself: the pointer has been off the band for P.awayWait, or never came. */
+export const selfPlay = (r: Rally): boolean => r.away !== null && r.away >= P.awayWait
 
 export type PlayEvent = { kind: 'hit' | 'point'; side: Side }
 
@@ -134,32 +156,58 @@ function bounce(r: Rally, top: number, side: Side): void {
   r.hit = { side, ago: 0 }
 }
 
-// Claude's paddle: it looks at the ball now and then (its lag), aims where the ball is, a little off, and moves
-// there at its own speed. While the ball flies away it drifts back to the middle.
+// A frog playing by itself: it looks at the ball now and then (its lag), aims where the ball is, a little off, and
+// moves there at its own speed. While the ball flies away it drifts back to the middle.
+const aimOf = (r: Rally, side: Side, err: number): number => {
+  const coming = side === 'left' ? r.vx < 0 : r.vx > 0
+  return r.serveIn > 0 || !coming ? MID_TOP : clamp((r.y + 1) / 2 - PADDLE_PX / 2 + err, 0, PADDLE_MAX)
+}
+const toward = (from: number, to: number, dt: number): number => {
+  const d = to - from
+  const most = (P.aiSpeed * dt) / 1000
+  return Math.abs(d) <= most ? to : from + Math.sign(d) * most
+}
+
 function claudeMoves(r: Rally, dt: number): void {
   r.lookIn -= dt
   if (r.lookIn <= 0) {
     r.lookIn += P.aiLook
-    const coming = CLAUDE === 'left' ? r.vx < 0 : r.vx > 0
-    r.aim = r.serveIn > 0 || !coming ? MID_TOP : clamp((r.y + 1) / 2 - PADDLE_PX / 2 + r.aimErr, 0, PADDLE_MAX)
+    r.aim = aimOf(r, CLAUDE, r.aimErr)
   }
-  const d = r.aim - r.claude
-  const most = (P.aiSpeed * dt) / 1000
-  r.claude = Math.abs(d) <= most ? r.aim : r.claude + Math.sign(d) * most
+  r.claude = toward(r.claude, r.aim, dt)
 }
 
-/** The game `dt` ms on: the ball flies, bounces off the table's top and bottom and the paddles, and a miss scores. */
+// The user's frog while the pointer is away: the same player as Claude's, its error mirrored.
+function youMove(r: Rally, dt: number): void {
+  r.youLookIn -= dt
+  if (r.youLookIn <= 0) {
+    r.youLookIn += P.aiLook
+    r.youAim = aimOf(r, USER, -r.aimErr)
+  }
+  r.you = toward(r.you, r.youAim, dt)
+}
+
+/**
+ * The game `dt` ms on: the ball flies, bounces off the table's top and bottom and the paddles, and a miss is a point.
+ * A point counts for the score only while the user plays (the pointer over the band, or just off it); with both frogs
+ * playing by themselves they rally and hop, and the score stays.
+ */
 export function advance(r0: Rally, dt: number): { rally: Rally; events: PlayEvent[] } {
   const events: PlayEvent[] = []
-  if (r0.paused || dt <= 0) return { rally: r0, events }
+  if (dt <= 0) return { rally: r0, events }
   const r: Rally = { ...r0, score: { ...r0.score } }
   let left = Math.min(dt, 1000)
   while (left > 0) {
     const h = Math.min(P.step, left)
     left -= h
+    if (r.away !== null && r.away < P.awayWait) {
+      r.away = Math.min(P.awayWait, r.away + h)
+      if (r.away >= P.awayWait) r.youLookIn = 0 // their frog takes the paddle: it looks at once
+    }
     if (r.hit) r.hit = { ...r.hit, ago: r.hit.ago + h }
     if (r.point) r.point = { ...r.point, ago: r.point.ago + h }
     claudeMoves(r, h)
+    if (selfPlay(r)) youMove(r, h)
     if (r.serveIn > 0) {
       r.serveIn -= h
       if (r.serveIn <= 0) {
@@ -195,7 +243,9 @@ export function advance(r0: Rally, dt: number): { rally: Rally; events: PlayEven
     // past a paddle: a point to the other frog, a pause, then the serve goes to whoever lost it
     if (r.x < -4 || r.x > BALL_MAX_X + 4) {
       const winner: Side = r.x < 0 ? 'right' : 'left'
-      if (winner === USER) r.score.you++
+      if (selfPlay(r)) {
+        // nobody at the mouse: the frogs play for fun
+      } else if (winner === USER) r.score.you++
       else r.score.claude++
       r.point = { side: winner, ago: 0 }
       r.hit = null

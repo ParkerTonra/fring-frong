@@ -12,12 +12,14 @@ import {
   TABLE_AT,
   type Rally,
   advance,
+  back,
   follow,
+  leave,
   newRally,
-  pause,
   playCells,
   playLook,
   runs,
+  selfPlay,
 } from '../hooks/rally'
 import { COLUMNS, FROG_COLUMNS, ROWS, T } from '../hooks/show'
 
@@ -33,8 +35,8 @@ const run = (r: Rally, ms: number) => {
   }
   return { rally: r, events }
 }
-/** A rally with the ball in flight: at (x, y) in dots, moving (vx, vy) dots a second. */
-const flying = (o: Partial<Rally>): Rally => ({ ...newRally(7), serveIn: 0, ...o })
+/** A rally with the ball in flight, a player at the mouse: at (x, y) in dots, moving (vx, vy) dots a second. */
+const flying = (o: Partial<Rally>): Rally => ({ ...newRally(7), serveIn: 0, away: null, ...o })
 /** The paddle column's cells in the region (left or right) as one string of glyphs. */
 const paddleGlyphs = (r: Rally, at: number) => {
   const cells = playCells(r)
@@ -168,12 +170,100 @@ test('Claude returns most balls but can be beaten: about 5 in 6 against a player
   expect(back).toBeLessThan(0.92)
 })
 
-test('the pointer leaving the band pauses the game; coming back goes on', () => {
-  const r = pause(flying({ x: 20, y: 5, vx: 20, vy: 0 }))
-  expect(advance(r, 500).rally).toBe(r)
-  const back = follow(r, 1)
-  expect(back.paused).toBe(false)
-  expect(advance(back, 500).rally.x).toBeGreaterThan(20)
+test('the pointer overshooting the band does not stop the game: the paddle waits at the edge it left by, and points still count', () => {
+  const r = leave(flying({ x: 20, y: 5, vx: 20, vy: 0 }), ROWS) // off the bottom, chasing a low ball
+  expect(r.you).toBe(PADDLE_MAX)
+  expect(r.away).toBe(0)
+  expect(selfPlay(r)).toBe(false)
+  expect(leave(flying({}), -1).you).toBe(0) // off the top
+  expect(leave(follow(flying({}), 1), 1).you).toBe(2) // off a side, or a surface that says the last row: it stays
+  expect(leave(follow(flying({}), 1)).you).toBe(2)
+  const on = advance(r, 500).rally
+  expect(on.x).toBeGreaterThan(20) // the ball flies on
+  expect(on.you).toBe(PADDLE_MAX) // and the paddle waits
+  expect(on.away).toBe(500)
+  // a ball past the waiting paddle is Claude's point, as with the pointer over the band
+  const lost = run(leave(flying({ x: 40, y: 1, vx: 30, vy: 0, you: PADDLE_MAX }), ROWS), 440)
+  expect(lost.events).toEqual([{ kind: 'point', side: 'left' }])
+  expect(lost.rally.score).toEqual({ claude: 1, you: 0 })
+  // back within the wait, by a move or by crossing the edge: the paddle is the user's, and the wait starts over
+  const waited = run(r, P.awayWait - 200).rally
+  expect(waited.you).toBe(PADDLE_MAX)
+  expect(selfPlay(waited)).toBe(false)
+  for (const again of [follow(waited, 1), back(waited)]) {
+    expect(again.away).toBe(null)
+    expect(selfPlay(run(again, P.awayWait).rally)).toBe(false)
+    expect(leave(again, ROWS).away).toBe(0)
+  }
+  expect(back(flying({}))).toEqual(flying({})) // nothing to undo
+})
+
+test('a pointer that stays off the band hands the paddle to the user\'s frog: it plays by itself, and its points do not count', () => {
+  // the ball resting, the pointer gone off the top: the paddle waits there, then the frog takes it home to the middle
+  const left = leave(flying({ x: 24, y: 5, vx: 0, vy: 0 }), -1)
+  const waiting = run(left, P.awayWait - 40).rally
+  expect(waiting.you).toBe(0)
+  expect(selfPlay(waiting)).toBe(false)
+  let r = run(waiting, 80).rally
+  expect(selfPlay(r)).toBe(true)
+  expect(r.you).toBeGreaterThan(0) // it moves at once,
+  expect(r.you).toBeLessThan(1) // a step at a time
+  r = run(r, 500).rally
+  expect(r.you).toBe(PADDLE_MAX / 2)
+  // a low ball coming at it: the frog goes down for it and hits it back, as Claude's does
+  const o = run({ ...r, x: 20, y: 10, vx: 20, aimErr: 0 }, 1600)
+  expect(o.events).toEqual([{ kind: 'hit', side: 'right' }])
+  expect(o.rally.vx).toBeLessThan(0)
+  // a miss either way is a point for the frogs' fun: the winner hops, the next serve comes, the score stays
+  const stuck = { away: P.awayWait, youAim: PADDLE_MAX, youLookIn: 10_000 }
+  const miss = run(flying({ x: 40, y: 1, vx: 30, vy: 0, you: PADDLE_MAX, ...stuck }), 440)
+  expect(miss.events).toEqual([{ kind: 'point', side: 'left' }])
+  expect(miss.rally.score).toEqual({ claude: 0, you: 0 })
+  expect(playLook(miss.rally, 'left')).toEqual({ pose: 'up', hop: true })
+  expect(run(miss.rally, P.pointWait + 40).rally.vx).toBeGreaterThan(0)
+  const won = run(flying({ x: 6, y: 10, vx: -40, vy: 0, claude: 0, aim: 0, lookIn: 10_000, ...stuck }), 400)
+  expect(won.events).toEqual([{ kind: 'point', side: 'right' }])
+  expect(won.rally.score).toEqual({ claude: 0, you: 0 })
+  // the pointer back, by a move or by crossing the edge: the paddle is the user's at once and stays where they put it
+  const coming = { ...r, x: 10, y: 10, vx: 20, aimErr: 0 }
+  const moved = follow(coming, 0)
+  expect(moved.you).toBe(0)
+  expect(run(moved, 1000).rally.you).toBe(0)
+  const crossed = back(coming)
+  expect(crossed.away).toBe(null)
+  expect(run(crossed, 1000).rally.you).toBe(coming.you)
+  // and their points count again
+  expect(run(follow(flying({ x: 40, y: 1, vx: 30, vy: 0, ...stuck }), 2), 440).rally.score).toEqual({ claude: 1, you: 0 })
+})
+
+test('a new game starts with both frogs playing by themselves: they rally, and the score waits for a player', () => {
+  let hits = { left: 0, right: 0 }
+  let points = 0
+  for (let seed = 1; seed < 8; seed++) {
+    let r = newRally(seed)
+    expect(selfPlay(r)).toBe(true)
+    const yous = new Set<number>()
+    for (let t = 0; t < 60_000; t += 40) {
+      const o = advance(r, 40)
+      r = o.rally
+      yous.add(Math.round(r.you))
+      for (const e of o.events) {
+        if (e.kind === 'hit') hits[e.side as 'left' | 'right']++
+        else points++
+      }
+    }
+    expect(yous.size).toBeGreaterThan(2) // the user's paddle moved by itself
+    expect(r.score).toEqual({ claude: 0, you: 0 })
+    expect(selfPlay(r)).toBe(true)
+  }
+  expect(hits.left).toBeGreaterThan(20)
+  expect(hits.right).toBeGreaterThan(20)
+  expect(points).toBeGreaterThan(0) // they miss now and then, and it costs nothing
+  // a carried score stays through it too, and counts on from there once a player parks the paddle
+  let r = run(newRally(3, { claude: 2, you: 5 }), 20_000).rally
+  expect(r.score).toEqual({ claude: 2, you: 5 })
+  r = run(follow(r, 0), 60_000).rally
+  expect(r.score.claude + r.score.you).toBeGreaterThan(7)
 })
 
 test('a hop lasts as long as the watch mode\'s', () => {
