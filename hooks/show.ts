@@ -243,6 +243,9 @@ export const outro = (s: Show, now: number): boolean =>
 /** Where the band is drawn at all: work running (a turn or a subagent), sleep, an outro or a squish. */
 export const visible = (s: Show, now: number): boolean => s.working || s.turnAt !== null || s.sleepAt !== null || outro(s, now) || squishing(s, now)
 
+/** No work, no turn, nothing playing out: the band at rest shows the sad frogs (FrameOptions.rest). */
+export const atRest = (s: Show): boolean => !s.working && s.turnAt === null
+
 export const rallying = (s: Show, now: number): boolean =>
   s.working && s.sleepAt === null && s.waitAt === null && !squishing(s, now) && !outro(s, now) &&
   !within(s.bonkAt, now, BONK_MS) && !within(s.beanAt, now, BEAN_MS) && !within(s.wakeAt, now, T.wake)
@@ -301,7 +304,7 @@ export type Frame = { left: Cell[]; table: Cell[]; right: Cell[]; crowd?: Crowd;
 
 /** How a frame is drawn: `high` the ball raised into the top row, clear of a living table top laid under the match
  * (see highBallAt); `squishFirst` the squish shown over everything, sleep and the outro too. Neither: Fring Frong's own. */
-export type FrameOptions = { high?: boolean; squishFirst?: boolean }
+export type FrameOptions = { high?: boolean; squishFirst?: boolean; rest?: boolean }
 
 /** A FrogLook's pixel rows, as the terminal draws it. */
 export function frogPixels(l: FrogLook | null): readonly string[] {
@@ -550,6 +553,9 @@ function matchFrame(s: Show, now: number, o: FrameOptions): Frame {
     })
   }
 
+  // Nothing runs (rest): the frogs sit sad at the table, no ball; the band stays so a glance tells the session is idle.
+  if (o.rest && atRest(s)) return out({ pose: 'sad' }, { pose: 'sad' })
+
   // The rally, with its extras: the fly and the yawns of a long turn.
   ball(b.x, b.y)
   const sw = swings(s.p)
@@ -620,6 +626,11 @@ export type ReelOptions = FrameOptions & { under?: (t: number, table: Cell[]) =>
  */
 export function reel(s: Show, now: number, sc: Score = { left: 0, right: 0 }, o: ReelOptions = {}): Reel {
   const settled = s.fans.every((f) => f.goneAt === null && now - f.at >= T.arrive) // no fan coming or going
+  const still = !!o.rest && atRest(s) && s.sleepAt === null && !squishing(s, now) && !outro(s, now) && settled // the sad frogs: one still
+  if (still) {
+    const f = frame(s, now, o)
+    return { frames: [{ frame: { ...f, table: layFans(withScore(f.table, sc), f.crowd) }, ms: REEL_STEP }], loop: true, until: Infinity, course: course(s, now, o.course) }
+  }
   const plain = !o.under && rallying(s, now) && s.flyAt === null && settled && !(s.turnAt !== null && now - s.turnAt + T.cycle >= T.longTurn)
   const span = plain ? T.cycle : REEL_MS
   const frames: Timed[] = []

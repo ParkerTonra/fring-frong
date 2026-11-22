@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BALL, DEFAULT_COLOR, SCORE, FROGLET, FROG_DOWN, FROG_TAP, FROG_TONGUE, FROG_UP, FROG_YAWN, PALETTE, QUAD, STAR, hopped, spriteCells, starred, starsAbove } from '../hooks/pong'
+import { BALL, DEFAULT_COLOR, FROG_SAD, SCORE, FROGLET, FROG_DOWN, FROG_TAP, FROG_TONGUE, FROG_UP, FROG_YAWN, PALETTE, QUAD, STAR, hopped, spriteCells, starred, starsAbove } from '../hooks/pong'
 import {
   COLUMNS,
   FAN,
@@ -20,6 +20,7 @@ import {
   frogPixels,
   initial,
   lastTouch,
+  reel,
   layFans,
   limit,
   permissionAsked,
@@ -307,4 +308,22 @@ test('no fan cell holds more than 2 colours at any lift: each draws its 2 x 2 pi
       expect([0, 1, 2, 3].map((k) => (mask & (1 << k) ? c[1] : c[2]))).toEqual(want)
     }
   }
+})
+
+test('at rest (FrameOptions.rest) the frogs sit sad with no ball, one still reel; working or a reaction is not rest', () => {
+  const idle = initial()
+  const f = frame(idle, 1000, { rest: true })
+  expect(f.left).toEqual(spriteCells(FROG_SAD))
+  expect(f.right).toEqual(spriteCells(FROG_SAD, true))
+  expect(f.look?.ball).toBe(null)
+  expect(frame(idle, 1000).left).not.toEqual(f.left) // without the option: the rally, as before
+  const r = reel(idle, 1000, { left: 1, right: 0 }, { rest: true })
+  expect(r.frames.length).toBe(1)
+  expect(r.loop).toBe(true)
+  expect(r.until).toBe(Infinity)
+  const working = turnStart(idle, 1000)
+  expect(frame(working, 1100, { rest: true }).left).not.toEqual(f.left)
+  const ended = setWorking(turnEnd(working, 2000, 'aborted').show, false, 2000)
+  expect(frame(ended, 2100, { rest: true }).left).not.toEqual(f.left) // the shrug plays first
+  expect(frame(ended, 2000 + T.shrug + 100, { rest: true }).left).toEqual(f.left) // then the sad frogs
 })

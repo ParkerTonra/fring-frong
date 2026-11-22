@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { MockClock } from 'claude-code/testing'
 
-import { FROG_FACE, FROG_FLAT, FROG_SHRUG, STAR, spriteCells } from '../hooks/pong'
+import { FROG_FACE, FROG_FLAT, FROG_SAD, FROG_SHRUG, STAR, spriteCells } from '../hooks/pong'
 import { COLUMNS, MAX_FANS, T } from '../hooks/show'
 
 const BAND = {
@@ -29,6 +29,8 @@ const has = (cells: Cells, code: number) => cells.some((c) => c[0] === code)
 // Everything beneath the plugin answered as an engine would, a mocked clock, and a session started.
 // The session's id, as $.session.id() answers it (a /clear moves it on).
 const session = { id: 's1' }
+const blits = { n: 0 } // the blits sent to the band so far
+
 // The band tests read the stage's Rasters, the terminal's band once its game has failed; `play` 'game' leaves the default (the game on the terminal).
 async function setup($: any, on: any, play: 'raster' | 'game' = 'raster'): Promise<MockClock> {
   const clock = mock.clock(on, { now: 10_000 })
@@ -47,6 +49,10 @@ async function setup($: any, on: any, play: 'raster' | 'game' = 'raster'): Promi
     return <Text>engine</Text>
   })
   on('ui.log', () => ({ value: undefined }))
+  on('ui.blit', () => {
+    blits.n++
+    return { value: undefined }
+  })
   // the Rasters: the terminal's band as it falls back once its game has failed (FRING_FRONG_PLAY_FAULT; band() lets it fail)
   if (play === 'raster') mine.FRING_FRONG_PLAY_FAULT = '1'
   on('env.get', (_: unknown, e: any) => ({ value: mine[e.name] }))
@@ -74,24 +80,29 @@ async function band($: any): Promise<{ left: Cells; table: Cells; right: Cells; 
   }
 }
 
+// Between turns the band stays and the frogs sit sad at the table (at a glance: idle); no ball, no rally.
+const sad = (b: { left: Cells; right: Cells } | null) => !!b && same(b.left, spriteCells(FROG_SAD)) && same(b.right, spriteCells(FROG_SAD, true))
+const sadDesk = (b: { source: string } | null) => !!b && b.source.startsWith('<svg') && !b.source.includes('<animate') // one still: nothing animates
+
 const start = ($: any, id = 't1') => $.turn.start({ text: 'hi', turnId: id })
 const end = ($: any, reason: string, id = 't1') => $.turn.complete({ turnId: id, reason, answer: '', durationMs: 1, isAborted: reason === 'aborted' })
 
-test('the frogs take the band while a turn runs, and leave it when the turn ends', async ($, on) => {
+test('the band is there from the session start, sad; the frogs rally while a turn runs, and sit sad again when it ends', async ($, on) => {
   const clock = await setup($, on)
-  expect(await band($)).toBe(null)
+  expect(sad(await band($))).toBe(true)
   await start($)
   await clock.advance(300)
+  expect(sad(await band($))).toBe(false) // working: the match, not the sad frogs
   expect(await band($)).not.toBe(null)
   await end($, 'error')
   await clock.advance(100)
-  expect(await band($)).toBe(null)
+  expect(sad(await band($))).toBe(true)
 })
 
 test('a subagent turn alone does not start a match', async ($, on) => {
   await setup($, on)
   await $.turn.start({ text: '', turnId: 't2', agentId: 'a1' } as any)
-  expect(await band($)).toBe(null)
+  expect(sad(await band($))).toBe(true)
 })
 
 test('a prompt queued during a turn: both frogs dash to the middle, bonk and see stars, then the rally resumes', async ($, on) => {
@@ -134,7 +145,7 @@ test('an overloaded error is no limit: nobody sleeps', async ($, on) => {
   await $.classic.StopFailure({ error: 'overloaded' } as any)
   await end($, 'error')
   await clock.advance(300)
-  expect(await band($)).toBe(null)
+  expect(sad(await band($))).toBe(true)
 })
 
 test('a failed tool: the ball beans a frog, it flips over with stars, then gets back up', async ($, on) => {
@@ -173,7 +184,7 @@ test('an interrupted turn: the ball freezes, both shrug, then the band leaves', 
   expect(same(b.left, spriteCells(FROG_SHRUG))).toBe(true)
   expect(same(b.right, spriteCells(FROG_SHRUG, true))).toBe(true)
   await clock.advance(T.shrug)
-  expect(await band($)).toBe(null)
+  expect(sad(await band($))).toBe(true)
 })
 
 test('a finished turn scores a point for whoever touched the ball last, kept across turns', async ($, on) => {
@@ -189,7 +200,7 @@ test('a finished turn scores a point for whoever touched the ball last, kept acr
   await clock.advance(10)
   expect((await band($))!.score).toBe('1:1')
   await clock.advance(T.win)
-  expect(await band($)).toBe(null)
+  expect(sad(await band($))).toBe(true)
 })
 
 test('compaction squishes both frogs flat, and they pop back up', async ($, on) => {
@@ -202,7 +213,7 @@ test('compaction squishes both frogs flat, and they pop back up', async ($, on) 
   await clock.advance(50)
   expect(same((await band($))!.left, spriteCells(FROG_FLAT))).toBe(false)
   await clock.advance(T.pop)
-  expect(await band($)).toBe(null)
+  expect(sad(await band($))).toBe(true)
 })
 
 // The score by its frogs, starting over each session.
@@ -287,7 +298,7 @@ test('no subagents: no fans on the table', async ($, on) => {
 test('background subagents running with no turn: the match is on, a fan each, seated from Claude\'s frog (the left) rightward', async ($, on) => {
   const a = agents(on)
   const clock = await setup($, on)
-  expect(await band($)).toBe(null)
+  expect(sad(await band($))).toBe(true)
   a.list = ['a1', 'a2', 'a3'].map((id) => ({ id, status: 'running' }))
   await clock.advance(1100 + T.arrive) // the list is read each second: they arrive, then sit
   const b = (await band($))!
@@ -298,7 +309,7 @@ test('background subagents running with no turn: the match is on, a fan each, se
   expect(b.table.some((c) => quad(c[0]) && c[2] === MOUTH)).toBe(true)
   a.list = a.list.map((x) => ({ ...x, status: 'completed' }))
   await clock.advance(1100 + T.leave)
-  expect(await band($)).toBe(null) // the work is done: the band goes
+  expect(sad(await band($))).toBe(true) // the work is done: the band goes
 })
 
 test('a fan hops off when its agent finishes (SubagentStop, or the list saying it is done)', async ($, on) => {
@@ -386,7 +397,7 @@ async function desktopBand($: any): Promise<{ source: string; score?: string } |
 
 test('on the desktop app the band is an Svg flipbook while a turn runs, and leaves when the turn ends', async ($, on) => {
   const clock = await setup($, on)
-  expect(await desktopBand($)).toBe(null)
+  expect(sadDesk(await desktopBand($))).toBe(true)
   await start($)
   await clock.advance(300)
   const b = (await desktopBand($))!
@@ -401,7 +412,7 @@ test('on the desktop app the band is an Svg flipbook while a turn runs, and leav
   expect(won.score).toBe('shown') // the numbers in the table's corners, as pixel digits
   expect(won.source.includes('fill="freeze"')).toBe(true) // the winner's hop plays once
   await clock.advance(T.win + 100)
-  expect(await desktopBand($)).toBe(null)
+  expect(sadDesk(await desktopBand($))).toBe(true)
 })
 
 test('on the desktop app an event redraws the reel: a queued prompt brings the bonk stars', async ($, on) => {
@@ -424,4 +435,38 @@ test('on the desktop app Claude\'s fans sit on the table as sprites, and the ban
   const b = (await desktopBand($))!
   expect(b.source.length).toBeLessThan(131_072)
   expect(b.source.includes('repeatCount="indefinite"')).toBe(true) // settled fans: the rally still loops
+})
+
+test('the sad frogs after the outro keep the score digits, and rest costs no blits', async ($, on) => {
+  const clock = await setup($, on)
+  await start($)
+  await clock.advance(400)
+  await end($, 'answer')
+  await clock.advance(T.win + 200)
+  const b = (await band($))!
+  expect(sad(b)).toBe(true)
+  expect(b.score).toBe('1:0')
+  const ui = await $.ui.mount(BAND).catch(() => $.ui.mount(BAND))
+  await clock.advance(200) // the first tick paints the fresh band once
+  const before = blits.n
+  await clock.advance(3000)
+  expect(blits.n).toBe(before) // nothing changes at rest: nothing is sent
+  await start($, 't2') // a new turn starts the match from the sad frogs
+  await clock.advance(1000)
+  expect(blits.n).toBeGreaterThan(before)
+  await ui.unmount()
+})
+
+test('on the desktop the sad frogs are one still flipbook with the score, and a turn brings the rally back', async ($, on) => {
+  const clock = await setup($, on)
+  await start($)
+  await clock.advance(400)
+  await end($, 'answer')
+  await clock.advance(T.win + 200)
+  const rest = (await desktopBand($))!
+  expect(sadDesk(rest)).toBe(true)
+  expect(rest.score).toBe('shown')
+  await start($, 't2')
+  await clock.advance(300)
+  expect(sadDesk(await desktopBand($))).toBe(false)
 })

@@ -52,7 +52,7 @@ export const register: Register = (on) => {
       game.st = initial(((await $.clock.now()) & 0xffff) + 1)
       game.scoreFor = null
       await startPlay($).catch(() => {}) // the game on the terminal (playmode.tsx)
-      await sessionScore($) // a reload keeps this session's score; a new session starts at 0:0
+      await sessionScore($).catch(() => {}) // a reload keeps this session's score; a new session starts at 0:0
       await stageStart($)
     }
     return next(e)

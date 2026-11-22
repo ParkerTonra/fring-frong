@@ -7,7 +7,8 @@ extensions and mobile show nothing.
 
 A Claude Code mod: while Claude works, two pixel-art frogs play ping pong on a small band above the prompt. The right
 frog is you, the left one is Claude. The ball arcs across the table and each frog raises its arms as it hits. When
-the work is done, the band goes away (between turns it takes no room at all).
+the work is done, the frogs sit sad at the table: the band stays, so a glance tells whether the session is working
+(the rally) or idle (sad frogs).
 
 - Works on macOS, Linux and Windows. It starts no processes, uses no network and reads no files.
 - A match runs while your prompt's turn runs, and also while any subagent is running (background ones too), checked
@@ -23,7 +24,9 @@ the work is done, the band goes away (between turns it takes no room at all).
 - **A tool call fails:** the ball beans a frog on the head; it flips over with dizzy stars, then gets back up.
 - **A turn runs longer than 2 minutes:** the rally slows and the frogs take turns yawning.
 - **A permission prompt waits on you:** both stop and turn to face you, Claude's frog tapping its foot.
-- **You interrupt (Esc):** the ball freezes in mid-air, both shrug, and the band leaves.
+- **Between turns (and before the first):** the frogs sit sad at the table, no ball, the score still by them; a new turn
+  starts the match from there. At rest nothing is redrawn, and there is no game to join.
+- **You interrupt (Esc):** the ball freezes in mid-air, both shrug, then the frogs sit sad.
 - **A turn finishes:** whoever touched the ball last scores and the winner hops. Each number sits by its frog, in red, in
   the table's top corners: Claude's on the left, yours on the right. The score belongs to the session: it starts at 0
   for each new session and after `/clear`, and a reload of the mod keeps it.
@@ -46,8 +49,7 @@ play score is kept for the session, apart from the turn score.
 The band is only three rows tall, so the pointer may overshoot it: your paddle waits at the edge it left by and the
 game plays on. When the pointer has been off the band for 2 seconds, or has sat still on it for 10, your frog takes
 its paddle back and plays on by itself. While the match is a game, the frogs' reactions (the bonk, the bean, the shrug)
-still show when they happen, and Claude's fans sit on the table; while you hold the paddle the reactions wait. The band
-shows only while Claude works, as ever. Whether a plain mouse move (no button held) reaches the band depends on the
+still show when they happen, and Claude's fans sit on the table; while you hold the paddle the reactions wait. The game runs only while Claude works; between turns the frogs sit sad and the pointer starts nothing. Whether a plain mouse move (no button held) reaches the band depends on the
 terminal.
 
 The game runs as a `Client` (a surface module on the terminal's drawing thread). If it fails to run, the band falls

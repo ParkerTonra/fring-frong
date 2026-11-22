@@ -11,11 +11,12 @@ import type { Cell } from './pong'
 import { type Band, type PlayScore, type Run, PLAY_COLUMNS, drawsGame, newBand, playCells, pointer, restRuns, runs, tick } from './rally'
 
 /** What the hooks hand in: the session's play score so far, a seed, the show's picture and what lies under a game's ball. */
-export type PlayProps = { score?: PlayScore; seed?: number; fail?: boolean; show?: Run[][]; under?: Cell[] | null; rally?: boolean }
+export type PlayProps = { score?: PlayScore; seed?: number; fail?: boolean; show?: Run[][]; under?: Cell[] | null; rally?: boolean; idle?: boolean }
 type State = { b: Band }
 
 // Whether the show is a plain rally, from the latest props (the frame clock reads it; there is one band at a time).
 let rallyNow = false
+let idleNow = false // between turns: no game
 
 /** The game's frame time, ms. */
 export const PLAY_FRAME_MS = 40
@@ -26,12 +27,13 @@ const PlayBand: ClientModule<any, State> = (props, surface) => {
   const p = (props ?? {}) as PlayProps
   if (p.fail) throw new Error('the game fails on purpose (FRING_FRONG_PLAY_FAULT)')
   rallyNow = p.rally === true
+  idleNow = p.idle === true
   if (surface.state === undefined) {
     const first: State = { b: newBand(p.seed ?? 1, p.score) }
     let asked = FEED_MS
     surface.every(PLAY_FRAME_MS, () => {
       const cur = surface.state ?? first
-      const b = tick(cur.b, PLAY_FRAME_MS, rallyNow)
+      const b = tick(cur.b, PLAY_FRAME_MS, rallyNow, idleNow)
       asked += PLAY_FRAME_MS
       if (asked >= FEED_MS) {
         asked = 0
@@ -41,13 +43,14 @@ const PlayBand: ClientModule<any, State> = (props, surface) => {
     })
     surface.onPointer((e) => {
       const cur = surface.state ?? first
+      if (idleNow) return
       const b = pointer(cur.b, e)
       if (b !== cur.b) surface.setState({ b })
     })
     surface.setState(first)
   }
   const b = (surface.state ?? { b: newBand(p.seed ?? 1, p.score) }).b
-  const rows = drawsGame(b, rallyNow) ? runs(playCells(b.r!, Array.isArray(p.under) ? p.under : null)) : Array.isArray(p.show) ? p.show : restRuns()
+  const rows = !idleNow && drawsGame(b, rallyNow) ? runs(playCells(b.r!, Array.isArray(p.under) ? p.under : null)) : Array.isArray(p.show) ? p.show : restRuns()
   const { Box, Text } = surface.elements
   return (
     <Box flexDirection="column" width={PLAY_COLUMNS}>

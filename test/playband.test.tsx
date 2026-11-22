@@ -8,7 +8,7 @@ import { COLUMNS } from '../hooks/show'
 // The band as a game through the engine: no command at all; the band as a Client on the terminal while it shows (the
 // desktop app only ever gets the drawn Svg frogs), the show it draws until the pointer stays over it, the pointer, the
 // game's clock, its points reaching the hooks, and the fallback when the game fails. Whichever stage this build draws.
-// The public match stage has no band at rest (the music add-on's has one: the frogs by the meter), so most checks start a turn.
+// Both builds have a band at rest (the public one: the sad frogs; the music add-on's: the frogs by the meter); only the music add-on's starts a game there.
 
 const registered: string[] = []
 const logs: string[] = []
@@ -37,7 +37,7 @@ async function setup($: any, on: any, env: Record<string, string> = {}): Promise
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   return clock
 }
-/** Whether this build's band shows with no turn running (the music add-on's: the frogs by the meter; the match alone: no). */
+/** Whether this build's band shows with no turn running (both do). */
 async function bandAtRest($: any, surface: 'terminal' | 'desktop' = 'terminal'): Promise<boolean> {
   const ui = await $.ui.mount({ ...BAND, surface })
   const there = (await ui.find({ type: 'Client' } as any)) !== undefined || (await ui.find({ type: 'Svg' } as any)) !== undefined || (await ui.find({ type: 'Raster' } as any)) !== undefined
@@ -151,7 +151,7 @@ test('while Claude works the match is the game, played by both frogs until the p
 
 test('with no match on, where the band shows at rest, the pointer staying on the band starts the game: the user\'s paddle (by the right frog) follows its row (hover moves, no button), clamped', async ($, on) => {
   await setup($, on)
-  if (!(await bandAtRest($))) return // the public match: no band, so no game, with no turn running
+  if (PLUGIN === 'fring-frong') return // the public build: between turns the sad frogs, no game (its own test below)
   {
     const ui: any = await $.ui.mount({ ...BAND, surface: 'terminal' })
     await ui.advance(200)
@@ -175,7 +175,7 @@ test('with no match on, where the band shows at rest, the pointer staying on the
 
 test('with no match on, a pointer only crossing the band starts no game', async ($, on) => {
   await setup($, on)
-  if (!(await bandAtRest($))) return // the public match: no band, so no game, with no turn running
+  if (PLUGIN === 'fring-frong') return // the public build: between turns the sad frogs, no game (its own test below)
   const ui: any = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await ui.pointer({ type: 'enter', x: 20, y: 1, in: 'play' })
   await ui.advance(150)
@@ -187,7 +187,7 @@ test('with no match on, a pointer only crossing the band starts no game', async 
 
 test('with no agent thinking, where the band shows at rest, bringing the mouse onto it still starts pong', async ($, on) => {
   await setup($, on)
-  if (!(await bandAtRest($))) return // the public match: no band, so no game, with no turn running
+  if (PLUGIN === 'fring-frong') return // the public build: between turns the sad frogs, no game (its own test below)
   const ui: any = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await ui.advance(200)
   expect(paddle(await grid(ui), RIGHT_PADDLE_AT)).toBe(BLANK)
@@ -229,7 +229,7 @@ test('on the game\'s own clock the ball flies, Claude\'s paddle plays, and a poi
 
 test('with no match on the game ends when the pointer is gone: 2 s after it left, or 10 s parked; then the show again; a moving pointer holds it', async ($, on) => {
   await setup($, on)
-  if (!(await bandAtRest($))) return // the public match: no band, so no game, with no turn running
+  if (PLUGIN === 'fring-frong') return // the public build: between turns the sad frogs, no game (its own test below)
   {
     const ui: any = await $.ui.mount({ ...BAND, surface: 'terminal' })
     const tableOf = (g: [string, string | undefined][][]) => g.map((row) => row.slice(TABLE_AT, TABLE_AT + COLUMNS).map(([ch]) => ch).join('')).join('\n')
@@ -321,4 +321,23 @@ test('on the desktop app the band is only ever the drawn frogs: no Client while 
   const rest: any = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await rest.find({ type: 'Client' } as any)).toBeUndefined()
   await rest.unmount()
+})
+
+test('the public build: between turns the pointer on the band starts no game, and a paddle held when the turn ends is handed back', async ($, on) => {
+  if (PLUGIN !== 'fring-frong') return
+  const clock = await setup($, on)
+  const ui: any = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await join(ui, 1)
+  await ui.advance(1000)
+  expect(paddle(await grid(ui), RIGHT_PADDLE_AT)).toBe(BLANK) // sad frogs, no paddle
+  await ui.unmount()
+  await working($, clock)
+  const w: any = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await join(w, 0)
+  expect(paddle(await grid(w), RIGHT_PADDLE_AT)).toBe('█..')
+  await $.turn.complete({ turnId: 't1', reason: 'answer', answer: '', durationMs: 1, isAborted: false } as any)
+  await clock.advance(1500)
+  await w.advance(1000)
+  expect(paddle(await grid(w), RIGHT_PADDLE_AT)).toBe(BLANK)
+  await w.unmount()
 })

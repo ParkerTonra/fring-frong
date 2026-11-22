@@ -362,7 +362,7 @@ export function showRuns(left: readonly Cell[], table: readonly Cell[], right: r
  * Claude works, nothing else playing out: then the band plays it as the game, both frogs by themselves until the person
  * takes the paddle), and what lies under the game's ball (the meter, Claude's fans; null: the plain table).
  */
-export type Feed = { show: Run[][]; under: Cell[] | null; rally: boolean }
+export type Feed = { show: Run[][]; under: Cell[] | null; rally: boolean; idle?: boolean }
 
 /**
  * The band as the surface runs it. The frogs' match is the game: while the show is a plain rally (`rally`), both frogs
@@ -417,7 +417,9 @@ export function pointer(b: Band, e: BandPointer): Band {
  * The band `dt` ms on; `rally`: the show is a plain rally now. With no rally, nobody playing and no pointer over it
  * nothing changes, and the same band comes back.
  */
-export function tick(b: Band, dt: number, rally = false): Band {
+export function tick(b: Band, dt: number, rally = false, idle = false): Band {
+  // idle (between turns, the sad frogs): there is no game; a paddle held is handed back and the pointer starts nothing
+  if (idle) return b.r === null && !b.over && b.hover === 0 ? b : { ...b, r: null, over: false, hover: 0, still: 0, score: b.r ? b.r.score : b.score }
   if (playingNow(b)) {
     const still = b.still + dt
     const held = still >= P.stillWait && b.r!.away === null ? leave(b.r!) : b.r!

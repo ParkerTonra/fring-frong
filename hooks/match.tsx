@@ -9,7 +9,7 @@ import type { CoreEngineInterface, RenderElement } from 'claude-code'
 
 import { bumpReels, game, readReels, readScore, readShown, refreshAgents, sessionScore, working, writeShown } from './game'
 import { Canvas, encodeTriplets } from './pong'
-import { COLUMNS, FROG_COLUMNS, ROWS, type Reel, course, frame, layFans, rallying, reel, setWorking, step, visible, withScore } from './show'
+import { COLUMNS, FROG_COLUMNS, ROWS, type Reel, atRest, course, frame, layFans, rallying, reel, setWorking, step, withScore, type FrameOptions } from './show'
 import { playClient, playing } from './playmode'
 import { type Feed, showRuns } from './rally'
 import { HEIGHT_PX, WIDTH_PX, svgFlipbook } from './svg'
@@ -17,6 +17,8 @@ import { HEIGHT_PX, WIDTH_PX, svgFlipbook } from './svg'
 type $ = CoreEngineInterface
 
 const FRAME_MS = 66
+/** The band stays between turns: the sad frogs (show.ts) say the session is idle, the match says it works. */
+const REST: FrameOptions = { rest: true }
 /** A turn's start goes through the tick before the engine sees it, and the tick after a turn's start or end is awaited. */
 export const MATCH_EAGER = true
 
@@ -31,17 +33,13 @@ export async function matchTick($: $): Promise<void> {
   try {
     const now = await $.clock.now()
     game.st = step(setWorking(game.st, working(), now), now)
-    const shown = visible(game.st, now)
-    if (shown !== (await readShown($))) {
-      last = { left: '', table: '', right: '' }
-      await writeShown($, shown)
-    }
+    const shown = await readShown($) // the band stays once the session starts (matchStart)
     if (shown && desk && (now >= desk.until || course(game.st, now) !== desk.course)) {
       desk = null
       await bumpReels($)
     }
     if (!shown || !bandId) return
-    const f = frame(game.st, now)
+    const f = frame(game.st, now, REST)
     const table = layFans(withScore(f.table, game.score), f.crowd)
     const next = { left: encodeTriplets(f.left), table: encodeTriplets(table), right: encodeTriplets(f.right) }
     if (next.table !== last.table) await $.ui.blit({ requestId: bandId, key: 'table', cells: next.table })
@@ -60,15 +58,15 @@ export async function matchTick($: $): Promise<void> {
  * the game); under the game's ball the plain table with Claude's fans on it (this stage has no meter).
  */
 export function matchFeed(now: number): Feed {
-  const f = frame(game.st, now)
+  const f = frame(game.st, now, REST)
   const rally = rallying(game.st, now)
   const plain = new Canvas(COLUMNS, ROWS)
   plain.table()
-  return { show: showRuns(f.left, layFans(withScore(f.table, game.score), f.crowd), f.right), under: rally && f.crowd ? layFans(plain.cells(), f.crowd) : null, rally }
+  return { show: showRuns(f.left, layFans(withScore(f.table, game.score), f.crowd), f.right), under: rally && f.crowd ? layFans(plain.cells(), f.crowd) : null, rally, ...(atRest(game.st) ? { idle: true } : {}) }
 }
 
 export async function matchStart($: $): Promise<void> {
-  await writeShown($, false) // a reload mid-turn starts from rest; the next turn starts the match
+  await writeShown($, true) // the band is there from the session's start, the sad frogs between turns
   $.clock.every(FRAME_MS, () => void matchTick($))
   $.clock.every(1000, () => refreshAgents($)) // background agents start and end without a turn event here
 }
@@ -78,7 +76,7 @@ export async function matchRender($: $, e: any, next: (e: any) => any): Promise<
   await sessionScore($, false).catch(() => game.score) // a render never writes: the next turn's point stores it
   const now = await $.clock.now()
   // The atom makes the band redraw when it comes and goes; the clock decides, so a late tick shows nothing stale.
-  const shown = (await readShown($)) && visible(game.st, now)
+  const shown = await readShown($)
   if (shown && playing(e)) {
     // the terminal's band as a Client: the match's picture, and a game when the pointer comes
     bandId = null
@@ -93,7 +91,7 @@ export async function matchRender($: $, e: any, next: (e: any) => any): Promise<
       desk = null
       return next(e)
     }
-    desk = reel(game.st, now, game.score)
+    desk = reel(game.st, now, game.score, REST)
     const { Box, Svg } = $.ui.resolve(e)
     return (
       <Box flexDirection="row" alignItems="center">
@@ -106,7 +104,7 @@ export async function matchRender($: $, e: any, next: (e: any) => any): Promise<
     return next(e)
   }
   bandId = e.requestId
-  const f = frame(game.st, now)
+  const f = frame(game.st, now, REST)
   const table = layFans(withScore(f.table, game.score), f.crowd)
   last = { left: '', table: '', right: '' }
   const { Box, Text, Raster } = $.ui.resolve(e)
