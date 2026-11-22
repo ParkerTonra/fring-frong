@@ -4,8 +4,8 @@
 // table (the stage's live meter, where it has one). The pointer gone a while, the right frog plays on by itself. No $,
 // no clock: every call is handed the time that passed. The surface module (play.tsx) runs it on the drawing thread.
 
-import { type Cell, BALL, Canvas, DEFAULT_COLOR, SCORE, TABLE } from './pong'
-import { COLUMNS, CLAUDE, FROG_COLUMNS, ROWS, type FrogLook, type Side, T, USER, frogCells } from './show'
+import { type Cell, BALL, Canvas, DEFAULT_COLOR, TABLE } from './pong'
+import { COLUMNS, CLAUDE, FROG_COLUMNS, ROWS, type Fly, type FrogLook, type Score, type Side, T, USER, frogCells, layFly, withScore } from './show'
 
 /** The play band's region in cells: left frog, its paddle's column, the table, the user's paddle column, right frog. */
 export const PLAY_COLUMNS = FROG_COLUMNS + 1 + COLUMNS + 1 + FROG_COLUMNS
@@ -285,31 +285,29 @@ function paddleColumn(top: number): Cell[] {
 }
 
 /**
- * The game's cells, PLAY_COLUMNS x PLAY_ROWS row-major: the frogs, the paddles, the table with the ball and the score.
- * `under` (the table's size) is what the stage has for a table, its live meter say: it shows wherever the ball is not.
+ * The game's cells, PLAY_COLUMNS x PLAY_ROWS row-major: the frogs, the paddles, the table with the ball and the turn
+ * score (`turn`: the session's, as the drawn show shows it; the game's own points are not on screen). `under` (the
+ * table's size) is what the stage has for a table, its live meter say: it shows wherever the ball is not. `fly` is the
+ * show's fly gag (decoration only): the fly and the tongue over the table, the snapper busy with it.
  */
-export function playCells(r: Rally, under?: readonly Cell[] | null): Cell[] {
+export function playCells(r: Rally, under?: readonly Cell[] | null, turn?: Score | null, fly?: Fly | null): Cell[] {
   const c = new Canvas(COLUMNS, ROWS)
   c.table()
   if (r.serveIn === 0 || r.point === null || r.point.ago >= 300) c.ball(Math.round(r.x), Math.round(r.y))
-  const table = c.cells()
+  const busy = fly ? layFly(c, fly) : null
+  let table = c.cells()
   if (under && under.length === table.length)
     table.forEach((cell, i) => {
       const u = under[i]!
       if (cell[0] >= 0x2800 && cell[0] <= 0x28ff && cell[1] === TABLE) table[i] = [u[0], u[1], u[2]]
     })
-  // each frog's number in the table's top corner by it, under the ball where they meet
-  const lay = (s: string, at: number) =>
-    [...s].forEach((ch, i) => {
-      const cell = table[at + i]!
-      if (cell[1] !== BALL) table[at + i] = [ch.codePointAt(0)!, SCORE, DEFAULT_COLOR]
-    })
-  const left = String(Math.min(99, CLAUDE === 'left' ? r.score.claude : r.score.you))
-  const right = String(Math.min(99, CLAUDE === 'left' ? r.score.you : r.score.claude))
-  lay(left, 0)
-  lay(right, COLUMNS - right.length)
-  const lf = frogCells(playLook(r, 'left'), 'left')
-  const rf = frogCells(playLook(r, 'right'), 'right')
+  if (turn) {
+    // the turn's digits by each frog, under the ball where they meet
+    const lit = withScore(table, turn)
+    table = lit.map((cell, i) => (table[i]![1] === BALL ? table[i]! : cell))
+  }
+  const lf = frogCells(fly && busy && fly.side === 'left' ? busy : playLook(r, 'left'), 'left')
+  const rf = frogCells(fly && busy && fly.side === 'right' ? busy : playLook(r, 'right'), 'right')
   const lp = paddleColumn(CLAUDE === 'left' ? r.claude : r.you)
   const rp = paddleColumn(CLAUDE === 'left' ? r.you : r.claude)
   const out: Cell[] = []
@@ -360,9 +358,10 @@ export function showRuns(left: readonly Cell[], table: readonly Cell[], right: r
 /**
  * What the hooks hand the band to draw: the show's picture now, whether the show is a plain rally (the match while
  * Claude works, nothing else playing out: then the band plays it as the game, both frogs by themselves until the person
- * takes the paddle), and what lies under the game's ball (the meter, Claude's fans; null: the plain table).
+ * takes the paddle), what lies under the game's ball (the meter, Claude's fans; null: the plain table), the turn score the
+ * digits show and the fly gag (the show's, if one is on).
  */
-export type Feed = { show: Run[][]; under: Cell[] | null; rally: boolean; idle?: boolean }
+export type Feed = { show: Run[][]; under: Cell[] | null; rally: boolean; idle?: boolean; turn: Score; fly: Fly | null }
 
 /**
  * The band as the surface runs it. The frogs' match is the game: while the show is a plain rally (`rally`), both frogs

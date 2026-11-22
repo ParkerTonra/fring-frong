@@ -9,7 +9,7 @@ import type { CoreEngineInterface, RenderElement } from 'claude-code'
 
 import { bumpReels, game, readReels, readScore, readShown, refreshAgents, sessionScore, working, writeShown } from './game'
 import { Canvas, encodeTriplets } from './pong'
-import { COLUMNS, FROG_COLUMNS, ROWS, type Reel, atRest, course, frame, layFans, rallying, reel, setWorking, step, withScore, type FrameOptions } from './show'
+import { COLUMNS, FROG_COLUMNS, ROWS, type Reel, atRest, course, flyOf, frame, layFans, rallying, reel, setWorking, step, withScore, type FrameOptions } from './show'
 import { playClient, playing } from './playmode'
 import { type Feed, showRuns } from './rally'
 import { HEIGHT_PX, WIDTH_PX, svgFlipbook } from './svg'
@@ -62,7 +62,7 @@ export function matchFeed(now: number): Feed {
   const rally = rallying(game.st, now)
   const plain = new Canvas(COLUMNS, ROWS)
   plain.table()
-  return { show: showRuns(f.left, layFans(withScore(f.table, game.score), f.crowd), f.right), under: rally && f.crowd ? layFans(plain.cells(), f.crowd) : null, rally, ...(atRest(game.st) ? { idle: true } : {}) }
+  return { show: showRuns(f.left, layFans(withScore(f.table, game.score), f.crowd), f.right), under: rally && f.crowd ? layFans(plain.cells(), f.crowd) : null, rally, turn: game.score, fly: rally ? flyOf(game.st, now) : null, ...(atRest(game.st) ? { idle: true } : {}) }
 }
 
 export async function matchStart($: $): Promise<void> {

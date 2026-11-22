@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { type Cell, Canvas, DEFAULT_COLOR, SCORE } from '../hooks/pong'
+import { type Cell, Canvas, DEFAULT_COLOR, FLY, SCORE, TONGUE } from '../hooks/pong'
 import {
   LEFT_PADDLE_AT,
   P,
@@ -28,7 +28,7 @@ import {
   showRuns,
   tick,
 } from '../hooks/rally'
-import { COLUMNS, FROG_COLUMNS, ROWS, T, frogCells } from '../hooks/show'
+import { COLUMNS, FROG_COLUMNS, ROWS, T, frogCells, layFly } from '../hooks/show'
 
 // The band's game, pure: the user's paddle (by the right frog) follows the pointer, Claude's (by the left) plays itself.
 // The band is a game only while a pointer is on it (Band); otherwise it is the show.
@@ -129,12 +129,33 @@ test('a miss is a point to the other frog: it hops, a pause, then the serve goes
   expect(mine.events).toEqual([{ kind: 'point', side: 'right' }])
   expect(mine.rally.score).toEqual({ claude: 0, you: 1 })
   expect(run(mine.rally, P.pointWait + 40).rally.vx).toBeLessThan(0) // to Claude
-  // the score sits by each frog: Claude's top-left, the user's top-right
-  const cells = playCells({ ...mine.rally, score: { claude: 3, you: 12 } })
+  // the digits are the turn score (not the game's): Claude's top-left, the user's top-right, in red
+  expect(playCells({ ...mine.rally, score: { claude: 3, you: 12 } })).toEqual(playCells(mine.rally)) // the play score is not drawn
+  const cells = playCells(mine.rally, null, { left: 3, right: 12 })
   const ch = (i: number) => String.fromCodePoint(cells[TABLE_AT + i]![0])
   expect(ch(0)).toBe('3')
   expect(ch(COLUMNS - 2) + ch(COLUMNS - 1)).toBe('12')
   expect([0, COLUMNS - 2, COLUMNS - 1].map((i) => cells[TABLE_AT + i]![1])).toEqual([SCORE, SCORE, SCORE]) // in red
+})
+
+test('the fly gag is drawn over the game\'s table like the show\'s: the fly, then the tongue and the busy snapper; none without it', () => {
+  const r = flying({ x: 30, y: 20, vx: 0, vy: 0 })
+  const count = (cells: readonly Cell[], color: number) => cells.filter((c) => c[1] === color).length
+  expect(count(playCells(r), FLY)).toBe(0)
+  expect(count(playCells(r, null, null, null), FLY)).toBe(0)
+  const buzz = playCells(r, null, null, { t: 200, side: 'left' })
+  expect(count(buzz, FLY)).toBeGreaterThan(0)
+  expect(count(buzz, TONGUE)).toBe(0)
+  const snap = playCells(r, null, null, { t: T.flySnap + 50, side: 'left' })
+  expect(count(snap, TONGUE)).toBeGreaterThan(0)
+  expect(snap).not.toEqual(playCells(r)) // the snapper's tongue is out
+  // the same pixels the drawn show has
+  const c = new Canvas(COLUMNS, ROWS)
+  c.table()
+  layFly(c, { t: 200, side: 'left' })
+  const drawn = c.cells()
+  const inGame = buzz.filter((_, i) => i % PLAY_COLUMNS >= TABLE_AT && i % PLAY_COLUMNS < TABLE_AT + COLUMNS && Math.floor(i / PLAY_COLUMNS) < ROWS)
+  expect(inGame.filter((x) => x[1] === FLY)).toEqual(drawn.filter((x) => x[1] === FLY))
 })
 
 test('the ball bounces off the table\'s top and bottom', () => {
@@ -278,14 +299,15 @@ test('a new game starts with both frogs playing by themselves: they rally, and t
 test("a frog's number is laid over the table wherever the ball is not, a stage's picture under the ball or not", () => {
   const under: Cell[] = Array.from({ length: COLUMNS * ROWS }, () => [0x2588, 0x123456, 0x654321])
   const cell = (cells: Cell[], row: number, col: number) => cells[row * PLAY_COLUMNS + TABLE_AT + col]!
-  const r = { ...flying({ x: 30, y: 5, vx: 0.001, vy: 0 }), score: { claude: 3, you: 12 } }
-  const cells = playCells(r, under)
+  const r = flying({ x: 30, y: 5, vx: 0.001, vy: 0 })
+  const turn = { left: 3, right: 12 }
+  const cells = playCells(r, under, turn)
   // the picture shows through the table's dots, the numbers sit on top of it
   expect(cell(cells, 1, 10)[0]).toBe(0x2588)
   expect(String.fromCodePoint(cell(cells, 0, 0)[0])).toBe('3')
   expect(String.fromCodePoint(cell(cells, 0, COLUMNS - 2)[0]) + String.fromCodePoint(cell(cells, 0, COLUMNS - 1)[0])).toBe('12')
   // a ball in the corner is not hidden by the number
-  const ball = playCells({ ...r, x: 0, y: 0 }, under)
+  const ball = playCells({ ...r, x: 0, y: 0 }, under, turn)
   expect(String.fromCodePoint(cell(ball, 0, 0)[0])).not.toBe('3')
   // with no picture under it the table is the plain dotted one
   expect(playCells(r, null)).toEqual(playCells(r))

@@ -196,7 +196,7 @@ test('with no agent thinking, where the band shows at rest, bringing the mouse o
   await ui.unmount()
 })
 
-test('on the game\'s own clock the ball flies, Claude\'s paddle plays, and a point reaches the hooks and stays for the session', async ($, on) => {
+test('on the game\'s own clock the ball flies, Claude\'s paddle plays, and its points stay off the digits', async ($, on) => {
   const clock = await setup($, on)
   await working($, clock)
   const ui: any = await $.ui.mount({ ...BAND, surface: 'terminal' })
@@ -206,7 +206,7 @@ test('on the game\'s own clock the ball flies, Claude\'s paddle plays, and a poi
   expect(JSON.stringify(await grid(ui))).not.toBe(before)
   // the user's paddle parked at the top (the pointer moving a little, as a held mouse does): sooner or later a ball gets past it
   const lefts = new Set<string>()
-  let scored = ''
+  let digits = ''
   for (let i = 0; i < 60; i++) {
     await ui.pointer({ type: 'move', x: 20, y: 0, in: 'play' })
     await ui.advance(250)
@@ -214,17 +214,11 @@ test('on the game\'s own clock the ball flies, Claude\'s paddle plays, and a poi
     lefts.add(paddle(g, LEFT_PADDLE_AT))
     const l = g[0]![TABLE_AT]![0]
     const r = g[0]![TABLE_AT + COLUMNS - 1]![0]
-    if (/^\d$/.test(l) && /^\d$/.test(r) && (l !== '0' || r !== '0')) scored = l + ':' + r
+    if (/^\d$/.test(l) || /^\d$/.test(r)) digits = l + ':' + r
   }
-  expect(scored).not.toBe('')
+  expect(digits).toBe('') // the game's own points are not on screen: the digits are the turn score, and no turn has scored
   expect(lefts.size).toBeGreaterThan(1) // Claude's paddle moved
   await ui.unmount()
-  // the band drawn again (a new instance) starts from the session's play score
-  const again: any = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  await join(again, 0)
-  const g = await grid(again)
-  expect(g[0]![TABLE_AT]![0] + ':' + g[0]![TABLE_AT + COLUMNS - 1]![0]).toBe(scored)
-  await again.unmount()
 })
 
 test('with no match on the game ends when the pointer is gone: 2 s after it left, or 10 s parked; then the show again; a moving pointer holds it', async ($, on) => {
@@ -270,7 +264,7 @@ test('with no match on the game ends when the pointer is gone: 2 s after it left
   }
 })
 
-test('the play score is its own: a turn\'s point does not move it', async ($, on) => {
+test('during the game the digits are the turn score: a turn\'s point shows, the game\'s own points never do', async ($, on) => {
   const clock = await setup($, on)
   await $.turn.start({ text: 'hi', turnId: 't1' } as any)
   await clock.advance(400)
@@ -279,8 +273,38 @@ test('the play score is its own: a turn\'s point does not move it', async ($, on
   await working($, clock)
   const ui: any = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await join(ui)
-  const g = await grid(ui)
-  expect(g[0]![TABLE_AT]![0] + g[0]![TABLE_AT + COLUMNS - 1]![0]).toBe('00')
+  const digits = async () => {
+    const g = await grid(ui)
+    return (g[0]![TABLE_AT]![0] + g[0]![TABLE_AT + COLUMNS - 1]![0]).replace(/\s/g, '')
+  }
+  const first = await digits()
+  expect(first).toMatch(/^[01]{1,2}$/) // one point to a frog: 1 and 0, in the corners
+  expect([...first].reduce((n, c) => n + Number(c), 0)).toBe(1)
+  for (let i = 0; i < 40; i++) {
+    await ui.pointer({ type: 'move', x: 20, y: 0, in: 'play' })
+    await ui.advance(250)
+  }
+  expect(await digits()).toBe(first) // the game played on, the digits stayed
+  await ui.unmount()
+})
+
+test('the fly gag shows in the game picture when the show has one, and only then', async ($, on) => {
+  const clock = await setup($, on)
+  await working($, clock)
+  const ui: any = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const FLY = '#b8b8b8'
+  const flies = async () => (await grid(ui)).flat().filter(([ch, c]) => c === FLY && ch !== ' ').length
+  expect(await flies()).toBe(0) // a rally with no fly
+  let seen = 0
+  for (let i = 0; i < 4000 && !seen; i++) {
+    await clock.advance(100)
+    await ui.advance(100)
+    seen = await flies()
+  }
+  expect(seen).toBeGreaterThan(0) // the fly came in the game's picture
+  for (let i = 0; i < 40; i++) await ui.advance(100) // and goes again
+  await clock.advance(4000)
+  await ui.advance(100)
   await ui.unmount()
 })
 

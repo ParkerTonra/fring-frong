@@ -43,8 +43,9 @@ pixels tall, and rally by themselves. Take the right frog's paddle whenever you 
 leave it there a moment (a third of a second; just crossing the band takes nothing), and the paddle follows the mouse up
 and down. Claude's frog on the left keeps playing by itself, a little late and a little off, so it can be beaten. Where
 the ball meets your paddle bends its flight, and it speeds up a little with each hit. A miss is a point to the other
-frog (the numbers by the frogs), and the next serve goes to whoever lost it. Only the points you play count, and that
-play score is kept for the session, apart from the turn score.
+frog, and the next serve goes to whoever lost it. The numbers by the frogs stay the turn score, as in the drawn show: the
+points you play are kept for the session but never replace them. The fly (see above) buzzes through the game's table too,
+a decoration that touches neither ball nor paddles.
 
 The band is only three rows tall, so the pointer may overshoot it: your paddle waits at the edge it left by and the
 game plays on. When the pointer has been off the band for 2 seconds, or has sat still on it for 10, your frog takes

@@ -250,6 +250,29 @@ export const rallying = (s: Show, now: number): boolean =>
   s.working && s.sleepAt === null && s.waitAt === null && !squishing(s, now) && !outro(s, now) &&
   !within(s.bonkAt, now, BONK_MS) && !within(s.beanAt, now, BEAN_MS) && !within(s.wakeAt, now, T.wake)
 
+/** The fly gag at a moment: how long ago it came and which frog snaps it. */
+export type Fly = { t: number; side: Side }
+
+/** The fly gag now (the show's flyAt), or null when there is none. */
+export const flyOf = (s: Show, now: number): Fly | null => (s.flyAt !== null && now - s.flyAt < T.fly ? { t: now - s.flyAt, side: s.flySide } : null)
+
+/** Draws the fly (then the snapper's tongue) on a table canvas; the snapper's look once it is busy with the fly, else null. */
+export function layFly(c: Canvas, fl: Fly): FrogLook | null {
+  const { t, side } = fl
+  const k = t / T.fly
+  const fx = side === 'right' ? k * COLUMNS * 2 : (1 - k) * COLUMNS * 2 // it flies toward the frog that snaps it
+  const snap = t >= T.flySnap && t < T.flySnap + 300
+  if (t < T.flySnap) {
+    c.dot(fx, 1 + (Math.floor(t / 100) % 2), FLY)
+    c.dot(fx + 1, 1, FLY)
+  }
+  if (snap) {
+    const reach = Math.round(COLUMNS * 2 * 0.35)
+    for (let i = 0; i < reach; i++) c.dot(side === 'left' ? i : COLUMNS * 2 - 1 - i, 5, TONGUE)
+  }
+  return t >= T.flySnap ? { pose: snap ? 'tongue' : 'down' } : null
+}
+
 /** Moves the rally on to `now`: slower in a long turn, still while anything else plays out. A new rally may bring the fly. */
 export function step(s: Show, now: number): Show {
   s = prune(s, now)
@@ -561,24 +584,12 @@ function matchFrame(s: Show, now: number, o: FrameOptions): Frame {
   const sw = swings(s.p)
   let left: FrogLook = { pose: sw.left ? 'up' : 'down' }
   let right: FrogLook = { pose: sw.right ? 'up' : 'down' }
-  if (s.flyAt !== null && now - s.flyAt < T.fly) {
-    const t = now - s.flyAt
-    const k = t / T.fly
-    const fromLeft = s.flySide === 'right' // it flies toward the frog that snaps it
-    const fx = fromLeft ? k * COLUMNS * 2 : (1 - k) * COLUMNS * 2
-    const snap = t >= T.flySnap && t < T.flySnap + 300
-    if (t < T.flySnap) {
-      c.dot(fx, 1 + (Math.floor(t / 100) % 2), FLY)
-      c.dot(fx + 1, 1, FLY)
-    }
-    if (snap) {
-      const reach = Math.round(COLUMNS * 2 * 0.35)
-      for (let i = 0; i < reach; i++) c.dot(s.flySide === 'left' ? i : COLUMNS * 2 - 1 - i, 5, TONGUE)
-    }
-    if (t >= T.flySnap) {
-      // busy with the fly, the snapper misses the ball
-      const busy: FrogLook = { pose: snap ? 'tongue' : 'down' }
-      if (s.flySide === 'left') left = busy
+  const fl = flyOf(s, now)
+  if (fl) {
+    // busy with the fly, the snapper misses the ball
+    const busy = layFly(c, fl)
+    if (busy) {
+      if (fl.side === 'left') left = busy
       else right = busy
     }
   }
