@@ -2,15 +2,15 @@
 // the prompt, and the band goes when the match does. The terminal gets three Rasters, repainted by $.ui.blit on every
 // tick. The desktop app has no Raster and no blit, so it gets one Svg flipbook (svg.ts) of the frames show.ts works out
 // ahead (reel): the app plays it with SMIL, and the band redraws only when the show changes course or the reel runs out.
-// Unless /frong is off, the band is a Client instead (playmode.tsx), on the terminal and the desktop app alike: the same
-// picture, and a game when the pointer comes over it; after /frong on it is there all the time.
+// On the terminal the band is a Client instead (playmode.tsx): the same picture, and a game when the pointer comes over
+// it; the Rasters are the fallback when the game cannot run there. The desktop app only ever gets the drawn frogs.
 
 import type { CoreEngineInterface, RenderElement } from 'claude-code'
 
 import { bumpReels, game, readReels, readScore, readShown, refreshAgents, sessionScore, working, writeShown } from './game'
 import { Canvas, encodeTriplets } from './pong'
 import { COLUMNS, FROG_COLUMNS, ROWS, type Reel, course, frame, layFans, rallying, reel, setWorking, step, visible, withScore } from './show'
-import { playClient, playMode, playing } from './playmode'
+import { playClient, playing } from './playmode'
 import { type Feed, showRuns } from './rally'
 import { HEIGHT_PX, WIDTH_PX, svgFlipbook } from './svg'
 
@@ -19,11 +19,6 @@ type $ = CoreEngineInterface
 const FRAME_MS = 66
 /** A turn's start goes through the tick before the engine sees it, and the tick after a turn's start or end is awaited. */
 export const MATCH_EAGER = true
-/**
- * The desktop app's band is the game by default, as the terminal's is. A Client draws with the terminal's elements on
- * every surface (no Svg), so there it is the terminal's picture: the Svg flipbook stays for /frong off and the fallback.
- */
-export const MATCH_DESKTOP_GAME = true
 
 let bandId: string | null = null
 let desk: Reel | null = null // the reel the desktop band plays, while it shows one
@@ -84,8 +79,8 @@ export async function matchRender($: $, e: any, next: (e: any) => any): Promise<
   const now = await $.clock.now()
   // The atom makes the band redraw when it comes and goes; the clock decides, so a late tick shows nothing stale.
   const shown = (await readShown($)) && visible(game.st, now)
-  if ((await playing($, e, MATCH_DESKTOP_GAME)) && (shown || (await playMode($)) === 'on')) {
-    // the band as a Client: the match's picture, and a game when the pointer comes (after /frong on, all the time)
+  if (shown && playing(e)) {
+    // the terminal's band as a Client: the match's picture, and a game when the pointer comes
     bandId = null
     desk = null
     if (e.props.hasSurvey) return next(e)

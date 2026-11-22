@@ -4,7 +4,7 @@
 import { atom, read, update } from 'claude-code'
 import type { CoreEngineInterface } from 'claude-code'
 
-import type { PlayMode, Score } from '../types'
+import type { Score } from '../types'
 import { type Show, initial, syncFans } from './show'
 
 type $ = CoreEngineInterface
@@ -20,9 +20,6 @@ const isShown = atom({ plugin: 'fring-frong', key: 'isShown' } as const, false)
 // but not past its session: it carries the session's id, and a score of another session (a /clear, a resume) is 0:0.
 // It is kept by frog (left, right), so one stored before the right frog became the user keeps each frog's number.
 const scoreAtom = atom({ plugin: 'fring-frong', key: 'score' } as const, { left: 0, right: 0 })
-/** /frong: whether the band is a game the person plays with the mouse. `auto` (nobody said): on the terminal, yes. */
-const playAtom = atom({ plugin: 'fring-frong', key: 'frong' } as const, 'auto')
-export type { PlayMode }
 // Bumped to redraw the desktop band with a new reel.
 const reels = atom({ plugin: 'fring-frong', key: 'reels' } as const, 0)
 
@@ -35,13 +32,6 @@ export async function writeShown($: $, v: boolean): Promise<void> {
 /** The stored score, read so a render redraws when it moves. */
 export function readScore($: $): Promise<Score> {
   return read($, scoreAtom)
-}
-export async function readPlay($: $): Promise<PlayMode> {
-  const v = await read($, playAtom)
-  return v === 'on' || v === 'off' ? v : 'auto'
-}
-export async function writePlay($: $, v: PlayMode): Promise<void> {
-  await update($, playAtom, () => v)
 }
 export function readReels($: $): Promise<number> {
   return read($, reels)
@@ -59,7 +49,7 @@ export const game = {
   // running; monitors and other background shells are not agents.
   turns: 0,
   agentsRunning: 0,
-  // Play mode's score this session (Claude's frog, the user's), in memory only: the game posts it after each point.
+  // The game's own score this session (Claude's frog, the user's), in memory only: the game posts it after each point.
   play: { claude: 0, you: 0 },
 }
 

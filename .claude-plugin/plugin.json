@@ -1,8 +1,8 @@
 {
   "name": "fring-frong",
   "displayName": "Fring Frong",
-  "version": "0.8.0",
-  "description": "Fring Frong: two frogs play ping pong above the prompt while Claude works on a turn, or with you (/frong)",
+  "version": "0.9.0",
+  "description": "Fring Frong: two frogs play ping pong above the prompt while Claude works; in the terminal you can take a paddle",
   "author": {
     "name": "ParkerTonra"
   },

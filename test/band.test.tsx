@@ -29,10 +29,11 @@ const has = (cells: Cells, code: number) => cells.some((c) => c[0] === code)
 // Everything beneath the plugin answered as an engine would, a mocked clock, and a session started.
 // The session's id, as $.session.id() answers it (a /clear moves it on).
 const session = { id: 's1' }
-// The band tests read the stage's Rasters, which is /frong off; `play` 'auto' leaves the default (the game on the terminal) on.
-async function setup($: any, on: any, play: 'off' | 'auto' = 'off'): Promise<MockClock> {
+// The band tests read the stage's Rasters, the terminal's band once its game has failed; `play` 'game' leaves the default (the game on the terminal).
+async function setup($: any, on: any, play: 'raster' | 'game' = 'raster'): Promise<MockClock> {
   const clock = mock.clock(on, { now: 10_000 })
   session.id = 's1'
+  const mine: Record<string, string> = {} // the environment the hooks read
   on('session.id', () => ({ value: session.id }))
   on('session.end', (_: unknown, e: any) => ({ sessionId: e.sessionId }))
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
@@ -45,14 +46,17 @@ async function setup($: any, on: any, play: 'off' | 'auto' = 'off'): Promise<Moc
     const { Text } = $.ui.resolve(e)
     return <Text>engine</Text>
   })
-  on('command.register', (_: unknown, e: any) => ({ value: { command: e.name } }))
+  on('ui.log', () => ({ value: undefined }))
+  // the Rasters: the terminal's band as it falls back once its game has failed (FRING_FRONG_PLAY_FAULT; band() lets it fail)
+  if (play === 'raster') mine.FRING_FRONG_PLAY_FAULT = '1'
+  on('env.get', (_: unknown, e: any) => ({ value: mine[e.name] }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  if (play === 'off') await $.command.run({ command: 'frong', args: 'off' } as any)
   return clock
 }
 
 async function band($: any): Promise<{ left: Cells; table: Cells; right: Cells; score?: string } | null> {
-  const ui = await $.ui.mount(BAND)
+  // the game's Client fails here on purpose (setup's FRING_FRONG_PLAY_FAULT): the band falls back to its Rasters
+  const ui = await $.ui.mount(BAND).catch(() => $.ui.mount(BAND))
   try {
     const get = async (key: string) => (await ui.find({ type: 'Raster', key } as any)) as any
     const l = await get('frogL')

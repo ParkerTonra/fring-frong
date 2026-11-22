@@ -1,8 +1,8 @@
 // The band's surface module: the frogs' match as a game (both frogs by themselves until the person takes the right
-// paddle with the mouse), else the stage's own picture (rally.ts has both, pure). It runs on the drawing thread (a
-// Client, see playmode.tsx), so the paddle answers the pointer with no round trip to the hooks. The picture, whether the
-// show is a plain rally, and what lies under the ball are the hooks': the band asks for them a few times a second (a
-// post), and the answer comes back as its next props. The same post carries the play score, which the hooks keep for
+// paddle with the mouse), else the stage's own picture (rally.ts has both, pure). It runs on the terminal's drawing
+// thread (a Client, see playmode.tsx), so the paddle answers the pointer with no round trip to the hooks. The picture,
+// whether the show is a plain rally, and what lies under the ball are the hooks': the band asks for them a few times a
+// second (a post), and the answer comes back as its next props. The same post carries the play score, which the hooks keep for
 // the session and hand back when the band is drawn again.
 
 import type { ClientModule } from 'claude-code'

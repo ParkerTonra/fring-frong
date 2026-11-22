@@ -17,7 +17,7 @@ import {
   turnEnd,
   turnStart,
 } from './show'
-import { registerPlay, registerPlayCommand } from './playmode'
+import { registerPlay, startPlay } from './playmode'
 import { EAGER, stageFeed, stageRender, stageStart, stageTick } from './stage'
 
 // Fring Frong: while Claude works (a turn, or a subagent running), two frogs play ping pong on a band above the prompt,
@@ -51,9 +51,9 @@ export const register: Register = (on) => {
       started = true
       game.st = initial(((await $.clock.now()) & 0xffff) + 1)
       game.scoreFor = null
+      await startPlay($).catch(() => {}) // the game on the terminal (playmode.tsx)
       await sessionScore($) // a reload keeps this session's score; a new session starts at 0:0
       await stageStart($)
-      await registerPlayCommand($).catch(() => {}) // /frong: play mode (playmode.tsx)
     }
     return next(e)
   })
