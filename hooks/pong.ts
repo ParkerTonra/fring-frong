@@ -71,6 +71,13 @@ export function ballAt(p: number, columns: number, rows: number): { x: number; y
   const u = q < 1 ? q : 2 - q // 0 at the left end .. 1 at the right
   return { x: Math.round(u * (columns * 2 - 2)), y: H - 3 - Math.round(4 * u * (1 - u) * (H - 4)) }
 }
+/** The same, unrounded: the desktop's ball glides along it between frames (svg.ts). */
+export function ballPath(p: number, columns: number, rows: number): { x: number; y: number } {
+  const H = rows * 4
+  const q = ((p % 2) + 2) % 2
+  const u = q < 1 ? q : 2 - q // 0 at the left end .. 1 at the right
+  return { x: u * (columns * 2 - 2), y: H - 3 - 4 * u * (1 - u) * (H - 4) }
+}
 
 /** The rally over a `columns` x `rows` field: the ball in its arc and a dotted table along the bottom. */
 export function ball(p: number, columns: number, rows: number): Cell[] {

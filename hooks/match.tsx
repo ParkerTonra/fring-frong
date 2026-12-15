@@ -9,7 +9,7 @@ import type { CoreEngineInterface, RenderElement } from 'claude-code'
 
 import { bumpReels, game, readReels, readScore, readShown, refreshAgents, sessionScore, working, writeShown } from './game'
 import { Canvas, encodeTriplets } from './pong'
-import { COLUMNS, FROG_COLUMNS, ROWS, type Reel, atRest, course, flyOf, frame, layFans, rallying, reel, setWorking, step, withScore, type FrameOptions } from './show'
+import { COLUMNS, FROG_COLUMNS, ROWS, type Reel, atRest, course, flyOf, frame, layFans, rallying, reel, renewDue, setWorking, step, withScore, type FrameOptions } from './show'
 import { playClient, playing } from './playmode'
 import { type Feed, showRuns } from './rally'
 import { HEIGHT_PX, WIDTH_PX, svgFlipbook } from './svg'
@@ -24,6 +24,8 @@ export const MATCH_EAGER = true
 
 let bandId: string | null = null
 let desk: Reel | null = null // the reel the desktop band plays, while it shows one
+let deskSvg = '' // its drawing
+let deskKey = '' // the score it was drawn with
 let last = { left: '', table: '', right: '' }
 let busy = false
 
@@ -34,7 +36,7 @@ export async function matchTick($: $): Promise<void> {
     const now = await $.clock.now()
     game.st = step(setWorking(game.st, working(), now), now)
     const shown = await readShown($) // the band stays once the session starts (matchStart)
-    if (shown && desk && (now >= desk.until || course(game.st, now) !== desk.course)) {
+    if (shown && desk && renewDue(desk, now, course(game.st, now))) {
       desk = null
       await bumpReels($)
     }
@@ -91,11 +93,19 @@ export async function matchRender($: $, e: any, next: (e: any) => any): Promise<
       desk = null
       return next(e)
     }
-    desk = reel(game.st, now, game.score, REST)
+    // A render while the reel still holds (the score, another plugin's redraw) keeps the same drawing: a new source
+    // starts the picture over.
+    const key = JSON.stringify(game.score)
+    if (!desk || !deskSvg || deskKey !== key || renewDue(desk, now, course(game.st, now))) {
+      desk = reel(game.st, now, game.score, REST)
+      deskSvg = svgFlipbook(desk.frames, desk.loop)
+      deskKey = key
+    }
     const { Box, Svg } = $.ui.resolve(e)
+    // an image, not isInteractive: the app makes a new sandboxed frame on every draw, which blanks and reloads
     return (
       <Box flexDirection="row" alignItems="center">
-        <Svg source={svgFlipbook(desk.frames, desk.loop)} alt="Two frogs playing ping pong" width={WIDTH_PX} height={HEIGHT_PX} isInteractive />
+        <Svg source={deskSvg} alt="Two frogs playing ping pong" width={WIDTH_PX} height={HEIGHT_PX} />
       </Box>
     )
   }

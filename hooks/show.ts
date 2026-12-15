@@ -24,6 +24,7 @@ import {
   TONGUE,
   type Cell,
   ballAt,
+  ballPath,
   flipped,
   hopped,
   letters,
@@ -316,7 +317,8 @@ export type FrogLook = { pose: PoseName; hop?: boolean; flip?: boolean; stars?: 
 export type Look = {
   left: FrogLook | null
   right: FrogLook | null
-  ball: { x: number; y: number; hi?: boolean } | null
+  /** `ex`, `ey`: where the ball really is in the rally, unrounded, for the desktop's glide (x, y are the dots drawn). */
+  ball: { x: number; y: number; hi?: boolean; ex?: number; ey?: number } | null
   froglets: { column: number; mirror: boolean; stars?: number }[]
   /** false: no little table under the frogs, the table's cells drawn as they are (an add-on's scene); else the table. */
   board?: boolean
@@ -353,6 +355,12 @@ export function highBallAt(p: number): { x: number; y: number } {
   const q = ((p % 2) + 2) % 2
   const u = q < 1 ? q : 2 - q
   return { x: SCORE_W * 2 + Math.round(u * (HIGH_MAX_X - SCORE_W * 2)), y: HIGH_REST_Y - Math.round(4 * u * (1 - u) * HIGH_REST_Y) }
+}
+/** The same, unrounded (see ballPath). */
+export function highBallPath(p: number): { x: number; y: number } {
+  const q = ((p % 2) + 2) % 2
+  const u = q < 1 ? q : 2 - q
+  return { x: SCORE_W * 2 + u * (HIGH_MAX_X - SCORE_W * 2), y: HIGH_REST_Y - 4 * u * (1 - u) * HIGH_REST_Y }
 }
 /** The high ball's limits, in dots: its top-left's lowest y (resting, still in the top row) and its rightmost x. */
 export const HIGH_REST_Y = 2
@@ -500,16 +508,17 @@ function matchFrame(s: Show, now: number, o: FrameOptions): Frame {
   c.table()
   const b = high ? highBallAt(s.p) : ballAt(s.p, COLUMNS, ROWS)
   const restY = high ? HIGH_REST_Y : ROWS * 4 - 3
-  let ballPos: { x: number; y: number; hi?: boolean } | null = null
-  const ball = (x: number, y: number) => {
+  let ballPos: Look['ball'] = null
+  const ball = (x: number, y: number, exact?: { x: number; y: number }) => {
+    const at = exact ? { ex: exact.x, ey: exact.y } : {}
     if (high) {
       const hx = Math.max(SCORE_W * 2, Math.min(HIGH_MAX_X, x))
       const hy = Math.min(HIGH_REST_Y, y)
       c.ball(hx, hy, BALL_HI)
-      ballPos = { x: Math.round(hx), y: Math.round(hy), hi: true }
+      ballPos = { x: Math.round(hx), y: Math.round(hy), hi: true, ...at }
     } else {
       c.ball(x, y)
-      ballPos = { x: Math.round(x), y: Math.round(y) }
+      ballPos = { x: Math.round(x), y: Math.round(y), ...at }
     }
   }
   // the three pictures, the frogs by name: the cells follow from the names, a letter or two laid over them
@@ -580,7 +589,7 @@ function matchFrame(s: Show, now: number, o: FrameOptions): Frame {
   if (o.rest && atRest(s)) return out({ pose: 'sad' }, { pose: 'sad' })
 
   // The rally, with its extras: the fly and the yawns of a long turn.
-  ball(b.x, b.y)
+  ball(b.x, b.y, high ? highBallPath(s.p) : ballPath(s.p, COLUMNS, ROWS))
   const sw = swings(s.p)
   let left: FrogLook = { pose: sw.left ? 'up' : 'down' }
   let right: FrogLook = { pose: sw.right ? 'up' : 'down' }
@@ -621,6 +630,13 @@ export const course = (s: Show, now: number, prefix: readonly unknown[] = []): s
 
 export const REEL_MS = 2000 // how far ahead a reel that does not loop is drawn
 export const REEL_STEP = 66 // its frame time, the terminal's tick
+/**
+ * A reel is renewed this long before it runs out, so the next one is on screen before the band would hold on the
+ * last frame for the round trip of a redraw.
+ */
+export const RENEW_MS = 300
+/** Time to ask for the next reel: the show changed course, or the reel is about to run out. */
+export const renewDue = (r: Reel, now: number, course: string): boolean => now >= r.until - RENEW_MS || course !== r.course
 
 export type Timed = { frame: Frame; ms: number }
 export type Reel = { frames: Timed[]; loop: boolean; until: number; course: string }

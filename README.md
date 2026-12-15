@@ -65,8 +65,10 @@ times a second would send the whole picture across each time. So the mod works o
 of time, with the same state machine and the same frames the terminal ticks through, and sends it as one SVG flipbook of
 crisp pixel rects (`shape-rendering="crispEdges"`) shown in turn by SMIL. Each part of the band (each frog, the ball,
 each fan, the rest of the table) is its own track that changes only when that part does, so a reel stays well under the
-`Svg` size limit. A plain rally is one 1.6 s loop the app plays by itself; anything else (a bonk, the sleep, the hop, a
-fan arriving) is the next 2 s, played once. The band redraws only when the show changes course or that stretch runs out.
+`Svg` size limit. The ball and the fans are drawn once and slid by one linear SMIL translate, so they glide at the
+screen's own frame rate rather than stepping 15 times a second. A plain rally is one 1.6 s loop the app plays by
+itself; anything else (a bonk, the sleep, the hop, a fan arriving) is the next 2 s, played once. The band redraws when
+the show changes course, or 0.3 s before that stretch runs out, so the next one is up before the band would stall.
 
 On the desktop the frogs, the ball, the bonk's little frogs and the fans are the terminal's own sprites scaled up
 (`hooks/sprites.ts`): every terminal pixel becomes a 2 x 2 or 3 x 3 block, with only a light polish on top (a dark

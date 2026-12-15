@@ -195,7 +195,7 @@ function spriteParts(f: Frame, size: SpriteSize): Parts {
     )
   }
   if (look) {
-    if (look.ball) spriteRects((look.ball.hi ? BALLS_HI : BALLS)[size], TABLE_X + look.ball.x * 2, TABLE_Y + look.ball.y * 2 - 2, fineUnit(size), parts.ball!)
+    if (look.ball) spriteRects((look.ball.hi ? BALLS_HI : BALLS)[size], TABLE_X + (look.ball.ex ?? look.ball.x) * 2, TABLE_Y + (look.ball.ey ?? look.ball.y) * 2 - 2, fineUnit(size), parts.ball!)
     for (const g of look.froglets) {
       const fx = TABLE_X + g.column * CW
       const rows = FROGLETS[size]
@@ -318,29 +318,99 @@ export function fold(frames: readonly Timed[]): Timed[] {
 const thin = (frames: readonly Timed[]): Timed[] =>
   frames.reduce<Timed[]>((acc, t, i) => (i % 2 === 0 ? [...acc, { ...t }] : (acc[acc.length - 1]!.ms += t.ms, acc)), [])
 
+/** Parts that move as a whole (the ball, the fans): drawn once per shape and slid between frames, not redrawn. */
+const moves = (key: string): boolean => key === 'ball' || key.startsWith('fan')
+/** A slide longer than this, in view units (a third of the table), from one frame to the next is a jump (the ball back in the rally after a reaction), not a glide; the bean's ball covers 18 a frame. */
+const JUMP = 32
+
+/** A moving part's rects set at its own top-left (its shape) and where that top-left is. */
+function atOrigin(rects: readonly Rect[]): { rects: Rect[]; x: number; y: number } {
+  const x = Math.min(...rects.map((r) => r.x))
+  const y = Math.min(...rects.map((r) => r.y))
+  return { rects: rects.map((r) => ({ ...r, x: r.x - x, y: r.y - y })), x, y }
+}
+
+/**
+ * A moving part's slide, as the opening of the group it moves: one translate the browser eases linearly from frame to frame, so the ball flies at the
+ * screen's own rate instead of the reel's 15 steps a second. A jump (or the part coming back after being away) holds
+ * until its frame and then snaps.
+ */
+function slide(pos: readonly ({ x: number; y: number } | null)[], starts: readonly number[], total: number, loop: boolean, style: Style): string {
+  const g = grain(style)
+  const n = (v: number) => Math.round(v * g * 1000) / 1000
+  const k = (ms: number) => +(ms / total).toFixed(4)
+  // a frame without the part holds the last place it was (it is hidden then anyway)
+  const first = pos.find((p) => p !== null)
+  if (!first) return '<g>'
+  let prev = first
+  const at = pos.map((p) => (p ? (prev = p) : prev))
+  const gap = pos.map((p) => p === null)
+  const jumps = (i: number, j: number) => gap[i] || gap[j] || Math.hypot(at[j]!.x - at[i]!.x, at[j]!.y - at[i]!.y) > JUMP
+  if (at.every((p) => p.x === first.x && p.y === first.y)) return '<g transform="translate(' + n(first.x) + ' ' + n(first.y) + ')">'
+  const values: string[] = []
+  const keys: number[] = []
+  const put = (p: { x: number; y: number }, t: number) => {
+    values.push(n(p.x) + ' ' + n(p.y))
+    keys.push(k(t))
+  }
+  at.forEach((p, i) => {
+    if (i > 0 && jumps(i - 1, i)) put(at[i - 1]!, starts[i]!) // hold, then snap
+    put(p, starts[i]!)
+  })
+  if (loop) {
+    // round to the start: the last frame glides into the first as the loop comes round
+    if (jumps(at.length - 1, 0)) put(at[at.length - 1]!, total)
+    put(at[0]!, total)
+  } else put(at[at.length - 1]!, total)
+  return (
+    '<g transform="translate(' + values[0] + ')"><animateTransform attributeName="transform" type="translate" calcMode="linear" values="' + values.join(';') +
+    '" keyTimes="' + keys.join(';') + '" dur="' + total + 'ms" ' + (loop ? 'repeatCount="indefinite"' : 'fill="freeze"') + '/>'
+  )
+}
+
 function book(frames: readonly Timed[], loop: boolean, style: Style): string {
   if (frames.length === 1) return svgFrame(frames[0]!.frame, style)
   const total = frames.reduce((n, t) => n + t.ms, 0)
   const k = (ms: number) => +(ms / total).toFixed(4)
-  // each part's track: its drawing frame by frame, runs of the same drawing folded into one
+  // each part's track: its drawing frame by frame, runs of the same drawing folded into one; a moving part's drawing
+  // is its shape, and where it stands goes to its slide
   const tracks = new Map<string, { svg: string; from: number; to: number }[]>()
+  const places = new Map<string, ({ x: number; y: number } | null)[]>()
+  const starts: number[] = []
   let at = 0
-  for (const t of frames) {
+  frames.forEach((t, i) => {
     const parts = partsOf(t.frame, style)
     for (const key of ordered(parts)) if (!tracks.has(key)) tracks.set(key, [])
+    starts.push(at)
     for (const [key, list] of tracks) {
-      const svg = parts[key] ? partPaths(key, parts[key]!, style) : ''
+      const rects = parts[key] ?? []
+      let svg: string
+      if (moves(key)) {
+        const place = places.get(key) ?? new Array<{ x: number; y: number } | null>(i).fill(null)
+        if (rects.length === 0) {
+          svg = ''
+          place.push(null)
+        } else {
+          const o = atOrigin(rects)
+          svg = partPaths(key, o.rects, style)
+          place.push({ x: o.x, y: o.y })
+        }
+        places.set(key, place)
+      } else svg = parts[key] ? partPaths(key, parts[key]!, style) : ''
       const last = list[list.length - 1]
       if (last && last.svg === svg && last.to === at) last.to = at + t.ms
       else list.push({ svg, from: at, to: at + t.ms })
     }
     at += t.ms
-  }
+  })
   let body = ''
   for (const key of ORDER.filter((x) => tracks.has(x)).concat([...tracks.keys()].filter((x) => !ORDER.includes(x)))) {
     const runs = tracks.get(key)!
+    const place = places.get(key)
+    if (place) body += slide(place, starts, total, loop, style)
     if (runs.length === 1) {
       body += runs[0]!.svg // the same all through: drawn once, never hidden
+      if (place) body += '</g>'
       continue
     }
     for (const g of runs) {
@@ -354,6 +424,7 @@ function book(frames: readonly Timed[], loop: boolean, style: Style): string {
         '<g visibility="' + (first ? 'visible' : 'hidden') + '"><animate attributeName="visibility" calcMode="discrete" values="' + values +
         '" keyTimes="' + times + '" dur="' + total + 'ms" ' + (loop ? 'repeatCount="indefinite"' : 'fill="freeze"') + '/>' + g.svg + '</g>'
     }
+    if (place) body += '</g>'
   }
   return head(style, body)
 }

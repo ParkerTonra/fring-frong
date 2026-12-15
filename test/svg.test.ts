@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { FROGLET, FROG_DOWN, FROG_FACE, FROG_FLAT, FROG_SHRUG, FROG_SLEEP, FROG_TAP, FROG_TONGUE, FROG_UP, FROG_YAWN, PALETTE, SCORE, spriteCells } from '../hooks/pong'
-import { COLUMNS, FAN, MAX_FANS, T, agentStart, agentStop, frame, initial, limit, permissionAsked, queued, reel, toolError, turnEnd, turnStart, withScore } from '../hooks/show'
+import { COLUMNS, FAN, MAX_FANS, RENEW_MS, T, agentStart, agentStop, frame, initial, limit, permissionAsked, queued, reel, renewDue, toolError, turnEnd, turnStart, withScore } from '../hooks/show'
 import { DESK_STYLE, HEIGHT_PX, MAX_SOURCE, VIEW_H, VIEW_W, WIDTH_PX, type Style, frameRects, svgFlipbook, svgFrame, viewH } from '../hooks/svg'
 import { BALLS, DESK_SIZE, FANS, FROGLETS, FROGS, SPRITE_PALETTE, STARS, type FrogPose, fineUnit, unit } from '../hooks/sprites'
 
@@ -196,4 +196,53 @@ test('the sprite style draws the fans, the ball, the bonk\'s froglets and the sc
     expect(b.filter((r) => r.x < 32).length).toBe(0) // the frogs left their posts
     expect(b.some((r) => r.color === SPRITE_PALETTE.Y)).toBe(true) // stars over the froglets
   }
+})
+
+// ---- smooth motion on the desktop ----
+
+/** A slide's translate values, as [x, y] pairs, and its key times. */
+function slides(src: string): { at: number[][]; keys: number[] }[] {
+  return [...src.matchAll(/<animateTransform [^>]*values="([^"]*)" keyTimes="([^"]*)"/g)].map((m) => ({
+    at: m[1]!.split(';').map((v) => v.split(' ').map(Number)),
+    keys: m[2]!.split(';').map(Number),
+  }))
+}
+
+test('the ball glides: drawn once and slid by one linear translate the app eases every screen frame, round the loop', () => {
+  const r = reel(turnStart(initial(), 0), 100)
+  expect(r.loop).toBe(true)
+  const src = svgFlipbook(r.frames, r.loop)
+  expect(wellFormed(src)).toBe(true)
+  expect(src.split('#fff2cc').length - 1).toBe(1) // one ball drawing, not one per frame
+  const [s] = slides(src)
+  expect(s!.at.length).toBe(r.frames.length + 1) // a place a frame, and back to the start
+  expect(s!.at[s!.at.length - 1]).toEqual(s!.at[0]!) // the loop comes round where it began: no jump at the seam
+  expect(s!.keys[0]).toBe(0)
+  expect(s!.keys[s!.keys.length - 1]).toBe(1)
+  // the ball's true arc, unrounded: the same step across the table each frame (shorter only at a bounce), never a jump
+  const steps = s!.at.slice(1).map((p, i) => Math.abs(p[0]! - s!.at[i]![0]!))
+  expect(steps.every((d) => d > 0 && d < 24)).toBe(true)
+  expect(new Set(steps.map((d) => d.toFixed(1))).size).toBeLessThan(5)
+  expect(src.includes('calcMode="linear"')).toBe(true)
+})
+
+test('a fan bobs by sliding, and a ball back in the rally after a reaction snaps instead of gliding across', () => {
+  const fans = svgFlipbook(reel(fanned(2, 0), 2000).frames, true)
+  expect(slides(fans).length).toBe(3) // the ball and two fans
+  const bean = reel(toolError(turnStart(initial(), 0), 1000), 1000)
+  expect(bean.loop).toBe(false)
+  const [s] = slides(svgFlipbook(bean.frames, bean.loop))
+  // a snap: two places at the same key time
+  const snaps = s!.keys.filter((k, i) => i > 0 && k === s!.keys[i - 1])
+  expect(snaps.length).toBeGreaterThan(0)
+})
+
+test('a reel that plays once is renewed before it runs out, so the band never holds on its last frame', () => {
+  const bonk = reel(queued(turnStart(initial(), 0), 1000), 1000)
+  expect(bonk.loop).toBe(false)
+  expect(renewDue(bonk, bonk.until - RENEW_MS - 1, bonk.course)).toBe(false)
+  expect(renewDue(bonk, bonk.until - RENEW_MS, bonk.course)).toBe(true)
+  expect(renewDue(bonk, 1000, 'another course')).toBe(true)
+  const rally = reel(turnStart(initial(), 0), 100)
+  expect(renewDue(rally, 1e12, rally.course)).toBe(false) // a loop plays on until the show changes course
 })

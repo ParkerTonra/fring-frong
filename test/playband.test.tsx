@@ -81,8 +81,13 @@ test('no slash command: nothing is registered; while Claude works the terminal b
   expect(await desk.find({ type: 'Client' } as any)).toBeUndefined()
   const svg: any = await desk.find({ type: 'Svg' } as any)
   expect(svg?.props.source.startsWith('<svg')).toBe(true)
-  expect(svg?.props.isInteractive).toBe(true) // the flipbook the app plays by itself
+  expect(svg?.props.isInteractive).toBeUndefined() // an image the app plays by itself (a sandboxed frame reloads on every draw)
+  // a second draw while the reel holds keeps the same source, so the picture does not start over
   await desk.unmount()
+  const desk2 = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const again: any = await desk2.find({ type: 'Svg' } as any)
+  expect(again?.props.source).toBe(svg?.props.source)
+  await desk2.unmount()
 })
 
 test('the band is one Client over both frogs and the table; with no match on (where it shows at rest) it draws the stage\'s own picture (no paddles) until a pointer stays', async ($, on) => {
